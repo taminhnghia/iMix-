@@ -78,6 +78,7 @@ interface BrowserMenuPopoverProps {
   onToggleDemoMode?: () => void;
   onOpenTempMail?: () => void;
   onOpenTabPack?: () => void;
+  onOpenLanding?: () => void;
   windowLabel?: string;
   onTriggerLock: () => void;
 }
@@ -125,6 +126,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
   onToggleDemoMode,
   onOpenTempMail,
   onOpenTabPack,
+  onOpenLanding,
   windowLabel,
   onTriggerLock,
 }) => {
@@ -567,13 +569,23 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
             Cài đặt
           </button>
 
-          <button
-            type="button"
-            onClick={() => run(() => onOpenPanel('tools'))}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            Tiện ích nhỏ
-          </button>
+          {onOpenLanding ? (
+            <button
+              type="button"
+              onClick={() => run(onOpenLanding)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-sky-700 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/60 transition-colors"
+            >
+              Trang sản phẩm
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => run(() => onOpenPanel('tools'))}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              Tiện ích nhỏ
+            </button>
+          )}
 
           <button
             type="button"

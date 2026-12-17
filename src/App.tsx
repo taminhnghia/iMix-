@@ -108,6 +108,7 @@ import { PageToolsPopover, type AutoRefreshConfig } from './components/PageTools
 import { TempMailModal } from './components/TempMailModal';
 import { TabPackModal } from './components/TabPackModal';
 import { DemoPrivacyOverlay } from './components/DemoPrivacyOverlay';
+import { LandingPage } from './components/LandingPage';
 import {
   type BrowserProfile,
   type ProfileProxyConfig,
@@ -421,6 +422,29 @@ export default function App() {
   const [tabPackOpen, setTabPackOpen] = useState(false);
   const [incomingTabPack, setIncomingTabPack] = useState<TabPackPayload | null>(null);
   const [demoMode, setDemoMode] = useState(false);
+  const [showLanding, setShowLanding] = useState<boolean>(() => {
+    if (isElectronDesktop()) return false;
+    try {
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as { standalone?: boolean }).standalone === true;
+      if (isStandalone) return false;
+      const path = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      if (path.startsWith('/landing') || path.startsWith('/download')) return true;
+      if (
+        path.startsWith('/app') ||
+        params.has('pack') ||
+        params.get('app') === '1' ||
+        params.get('newtab') === '1'
+      ) {
+        return false;
+      }
+      return true;
+    } catch {
+      return true;
+    }
+  });
   const [snoozedTabs, setSnoozedTabs] = useState<SnoozedTabItem[]>(() => loadSnoozedTabs());
   const [syncScrollSplit, setSyncScrollSplit] = useState(false);
   const [splitScrollEvent, setSplitScrollEvent] = useState<{
@@ -2510,9 +2534,59 @@ export default function App() {
     };
   }, [isDraggingSplit]);
 
+  // Sync landing vs live browser on browser Back/Forward
+  useEffect(() => {
+    if (isElectronDesktop()) return;
+    const onPopState = () => {
+      const path = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      if (path.startsWith('/app') || params.has('pack') || params.get('app') === '1') {
+        setShowLanding(false);
+      } else {
+        setShowLanding(true);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleLaunchBrowser = useCallback(
+    (initialAction?: 'tempmail' | 'tabpack' | 'demo') => {
+      setShowLanding(false);
+      try {
+        if (window.location.pathname !== '/app') {
+          window.history.pushState({ view: 'browser' }, '', '/app');
+        }
+      } catch {
+        // ignore sandboxed iframe history errors
+      }
+      if (initialAction === 'tempmail') {
+        setTempMailOpen(true);
+      } else if (initialAction === 'tabpack') {
+        setIncomingTabPack(null);
+        setTabPackOpen(true);
+      } else if (initialAction === 'demo') {
+        setDemoMode(true);
+      }
+    },
+    []
+  );
+
+  const handleOpenLanding = useCallback(() => {
+    setShowLanding(true);
+    try {
+      if (window.location.pathname !== '/') {
+        window.history.pushState({ view: 'landing' }, '', '/');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Global keyboard shortcuts (including Ctrl+Shift+T & Desktop Ctrl+T / Ctrl+W / Ctrl+L / Ctrl+Shift+S)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (showLanding) return;
       const key = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       const isDesktopApp = isElectronDesktop();
@@ -2608,6 +2682,7 @@ export default function App() {
     handleCaptureScreenshot,
     handlePrintActivePage,
     handleOpenDevTools,
+    showLanding,
     tempMailOpen,
     tabPackOpen,
     quickQr,
@@ -2826,12 +2901,17 @@ export default function App() {
         >
           {/* iMix Brand, Taskbar Window Label & Workspace Switcher */}
           <div className="flex items-center gap-2 shrink-0 pr-2 border-r border-slate-300/60 dark:border-slate-800 app-no-drag">
-            <div className="flex items-center gap-1.5 pl-0.5">
+            <button
+              type="button"
+              onClick={handleOpenLanding}
+              title="Trang giới thiệu & Tải bộ cài iMix Browser"
+              className="flex items-center gap-1.5 pl-0.5 pr-1 py-0.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+            >
               <ImixLogo className="w-5 h-5" />
               <span className="font-display text-xs font-bold tracking-tight whitespace-nowrap">
                 {BRAND_NAME}
               </span>
-            </div>
+            </button>
 
             {/* Clickable Taskbar Window Annotation Tag */}
             <button
@@ -4238,6 +4318,7 @@ export default function App() {
           setIncomingTabPack(null);
           setTabPackOpen(true);
         }}
+        onOpenLanding={handleOpenLanding}
         windowLabel={windowLabel}
         onTriggerLock={handleTriggerLock}
       />
@@ -4374,6 +4455,9 @@ export default function App() {
       )}
 
       <OfflineIndicator />
+
+      {/* Flagship Product & Download Marketing Website for iMix Browser */}
+      {showLanding && <LandingPage onLaunchBrowser={handleLaunchBrowser} />}
     </div>
   );
 }
