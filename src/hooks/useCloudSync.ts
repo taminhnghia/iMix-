@@ -164,7 +164,7 @@ export function useCloudSync() {
 
       try {
         const snap = await getDoc(userDocRef);
-        const safeName = (currentUser.displayName || currentUser.email || 'Người dùng Imix').slice(
+        const safeName = (currentUser.displayName || currentUser.email || 'Người dùng iMix').slice(
           0,
           BLUEPRINT_LIMITS.DISPLAY_NAME_MAX
         );
@@ -426,7 +426,7 @@ export function useCloudSync() {
               const d = docSnap.data();
               return {
                 id: docSnap.id,
-                deviceName: String(d.deviceName || 'Thiết bị Imix'),
+                deviceName: String(d.deviceName || 'Thiết bị iMix'),
                 platform: String(d.platform || 'Web'),
                 openTabCount: Number(d.openTabCount || 1),
                 lastActiveTabTitle: String(d.lastActiveTabTitle || 'Tab mới'),

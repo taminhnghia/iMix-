@@ -1,18 +1,28 @@
 import React, { useState } from 'react';
 import {
+  AlarmClock,
   BellRing,
   Check,
   Copy,
   EyeOff,
   FileText,
   Flame,
+  Mail,
+  Package,
+  Presentation,
   QrCode,
   RefreshCw,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { cleanTrackingUrl, type FormDraftItem } from '../lib/powerTools';
+import {
+  cleanTrackingUrl,
+  formatSnoozeTime,
+  type FormDraftItem,
+  type SnoozedTabItem,
+  type SnoozePresetId,
+} from '../lib/powerTools';
 
 export interface AutoRefreshConfig {
   intervalSec: number; // 0 = off
@@ -27,11 +37,19 @@ interface PageToolsPopoverProps {
   pageTitle: string;
   autoRefresh?: AutoRefreshConfig;
   formDrafts: FormDraftItem[];
+  demoMode?: boolean;
+  snoozedTabs?: SnoozedTabItem[];
   onClose: () => void;
   onSetAutoRefresh: (intervalSec: number, watchChanges: boolean) => void;
   onBurnCurrentSite: () => Promise<void>;
   onOpenQr: (url: string) => void;
   onTriggerBossKey: () => void;
+  onOpenTempMail?: () => void;
+  onToggleDemoMode?: () => void;
+  onOpenTabPack?: () => void;
+  onSnoozeCurrentTab?: (preset: SnoozePresetId) => void;
+  onWakeSnoozedTab?: (id: string) => void;
+  onDeleteSnoozedTab?: (id: string) => void;
   onPasteDraft: (text: string) => void;
   onDeleteDraft: (id: string) => void;
   onClearDrafts: () => void;
@@ -51,11 +69,19 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
   pageTitle,
   autoRefresh,
   formDrafts,
+  demoMode = false,
+  snoozedTabs = [],
   onClose,
   onSetAutoRefresh,
   onBurnCurrentSite,
   onOpenQr,
   onTriggerBossKey,
+  onOpenTempMail,
+  onToggleDemoMode,
+  onOpenTabPack,
+  onSnoozeCurrentTab,
+  onWakeSnoozedTab,
+  onDeleteSnoozedTab,
   onPasteDraft,
   onDeleteDraft,
   onClearDrafts,
@@ -238,6 +264,156 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
           {burnMessage && (
             <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
               {burnMessage}
+            </div>
+          )}
+
+          {/* 2.5 Pro Power Features: Temp Mail OTP, Demo Privacy Curtain, Shareable Tab Pack */}
+          {(onOpenTempMail || onToggleDemoMode || onOpenTabPack) && (
+            <div className="grid grid-cols-1 gap-1.5">
+              {onOpenTempMail && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenTempMail();
+                  }}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-gradient-to-r from-sky-500/10 to-violet-500/10 border border-sky-500/25 hover:from-sky-500/15 hover:to-violet-500/15 text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Mail className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold truncate">Email Ẩn Danh 1 Chạm & Tự bắt OTP</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                        Tạo mail phụ nhận mã xác thực, chống spam hộp thư chính
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {onToggleDemoMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onToggleDemoMode();
+                    }}
+                    className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
+                      demoMode
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Presentation className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold truncate">
+                        {demoMode ? 'Đang bật Demo' : 'Chia sẻ màn hình'}
+                      </p>
+                      <p className="text-[10px] text-slate-500 truncate">Che tab & vẽ ô mờ · Alt+M</p>
+                    </div>
+                  </button>
+                )}
+
+                {onOpenTabPack && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenTabPack();
+                    }}
+                    className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                  >
+                    <Package className="w-4 h-4 text-violet-500 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold truncate">Gói Tab (.imix)</p>
+                      <p className="text-[10px] text-slate-500 truncate">Xuất/mở bộ tab 1 chạm</p>
+                    </div>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 2.8 Tab Snooze Scheduler & Active Snoozed List */}
+          {onSnoozeCurrentTab && (
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                  <AlarmClock className="w-3.5 h-3.5 text-amber-500" />
+                  Hẹn giờ đóng & mở lại Tab (Snooze)
+                </span>
+                {snoozedTabs.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                    {snoozedTabs.length} chờ
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {(
+                  [
+                    { id: '30m', label: '30p' },
+                    { id: '2h', label: '2 giờ' },
+                    { id: 'tonight', label: 'Tối 19h' },
+                    { id: 'tomorrow', label: 'Mai 9h' },
+                    { id: 'next_monday', label: 'Thứ 2' },
+                  ] as Array<{ id: SnoozePresetId; label: string }>
+                ).map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={!isWeb}
+                    onClick={() => {
+                      onSnoozeCurrentTab(preset.id);
+                      onClose();
+                    }}
+                    className="py-1.5 rounded-lg text-[10px] font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-amber-500 hover:text-white hover:border-amber-500 disabled:opacity-40 transition-colors"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              {snoozedTabs.length > 0 && (
+                <div className="space-y-1 pt-1 max-h-32 overflow-y-auto">
+                  {snoozedTabs.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-medium truncate">{item.title}</p>
+                        <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                          ⏰ {formatSnoozeTime(item.wakeAtMs)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {onWakeSnoozedTab && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onWakeSnoozedTab(item.id);
+                              onClose();
+                            }}
+                            className="px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold"
+                          >
+                            Mở ngay
+                          </button>
+                        )}
+                        {onDeleteSnoozedTab && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteSnoozedTab(item.id)}
+                            className="p-0.5 text-slate-400 hover:text-rose-500"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

@@ -167,7 +167,7 @@ const SECTIONS: Array<{
   },
   {
     id: 'about',
-    label: 'Giới thiệu Imix',
+    label: 'Giới thiệu iMix',
     keywords: 'version phien ban cap nhat update ota chromium electron imix',
     icon: Info,
   },
@@ -177,6 +177,8 @@ const SHORTCUTS_LIST: Array<{ keys: string; desc: string }> = [
   { keys: 'Shift + Click', desc: 'Xem trước nhanh liên kết (Little Preview) không rời trang hiện tại' },
   { keys: 'Alt + V', desc: 'Mở Kho Clipboard & Mẫu văn bản nhanh (Snippets Vault)' },
   { keys: 'Alt + B', desc: 'Phím ẩn nhanh (Boss Key) chuyển sang màn hình công việc trung tính' },
+  { keys: 'Alt + M', desc: 'Bật/Tắt Chế độ Chia sẻ màn hình an toàn (Demo Mode & Vẽ ô che mờ)' },
+  { keys: 'Alt + N', desc: 'Ghi chú kèm mốc thời gian khi đang xem video YouTube' },
   { keys: 'Ctrl + ,', desc: 'Mở nhanh trang Cài đặt trình duyệt (imix://settings)' },
   { keys: 'Ctrl + K', desc: 'Mở Bảng Lệnh nhanh (tìm tab, mở web, chuyển nhanh)' },
   { keys: 'Ctrl + T / Alt + T', desc: 'Mở tab mới' },
@@ -274,13 +276,13 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
         setLaunchAtLogin(res.openAtLogin);
         setStatusNotice(
           res.openAtLogin
-            ? 'Đã bật tự động khởi chạy Imix khi mở máy tính!'
+            ? 'Đã bật tự động khởi chạy iMix khi mở máy tính!'
             : 'Đã tắt tự động khởi chạy khi mở máy.'
         );
       }
     } else {
       setLaunchAtLogin(next);
-      setStatusNotice('Tùy chọn khởi chạy cùng hệ điều hành hoạt động trực tiếp trên bản Imix Desktop.');
+      setStatusNotice('Tùy chọn khởi chạy cùng hệ điều hành hoạt động trực tiếp trên bản iMix Desktop.');
     }
   };
 
@@ -438,10 +440,10 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
         if (res.status === 'available' || res.status === 'release-available') {
           notify(`Có phiên bản mới ${res.version || ''} sẵn sàng cập nhật!`);
         } else {
-          notify(`Imix Desktop đang ở bản mới nhất (${res.version || '2.0.0'}).`);
+          notify(`iMix Desktop đang ở bản mới nhất (${res.version || '2.0.0'}).`);
         }
       } else {
-        notify('Bạn đang dùng bản Web trực tuyến mới nhất của Imix Browser (imix.asia).');
+        notify('Bạn đang dùng bản Web trực tuyến mới nhất của iMix Browser (imix.asia).');
       }
     } finally {
       setCheckingUpdate(false);
@@ -479,7 +481,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
         <div className="flex items-center gap-2.5 shrink-0">
           <ImixLogo className="w-8 h-8 shadow-2xs" />
           <h1 className="font-display text-base font-semibold tracking-tight whitespace-nowrap">
-            Cài đặt Imix
+            Cài đặt iMix
           </h1>
         </div>
 
@@ -541,7 +543,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                 <div>
                   <h2 className="font-display text-lg font-semibold">Hồ sơ trình duyệt & Đồng bộ</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Mỗi hồ sơ Imix tách riêng hoàn toàn cookie & phiên đăng nhập web (Facebook, Gmail, NexoERP, Shopee).
+                    Mỗi hồ sơ iMix tách riêng hoàn toàn cookie & phiên đăng nhập web (Facebook, Gmail, NexoERP, Shopee).
                   </p>
                 </div>
 
@@ -551,7 +553,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                     <div className="flex items-center gap-3.5 min-w-0">
                       <img
                         src={user?.photoURL || IMIX_AVATAR_URL}
-                        alt={user?.displayName || 'Imix Profile'}
+                        alt={user?.displayName || 'iMix Profile'}
                         referrerPolicy="no-referrer"
                         className="w-12 h-12 rounded-full object-cover shrink-0 ring-2 ring-sky-500/20"
                       />
@@ -938,7 +940,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                 <div>
                   <h2 className="font-display text-lg font-semibold">Tìm kiếm & Khi khởi động</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Chọn công cụ tìm kiếm mặc định từ thanh địa chỉ và hành vi khi mở lại Imix Browser.
+                    Chọn công cụ tìm kiếm mặc định từ thanh địa chỉ và hành vi khi mở lại iMix Browser.
                   </p>
                 </div>
 
@@ -951,7 +953,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                           { id: 'google', label: 'Google Search', desc: 'Nhanh, chuẩn xác nhất (khuyên dùng)' },
                           { id: 'duckduckgo', label: 'DuckDuckGo', desc: 'Riêng tư, không theo dõi người dùng' },
                           { id: 'bing', label: 'Microsoft Bing', desc: 'Tìm kiếm & gợi ý trực quan' },
-                          { id: 'kairo', label: 'Imix Ad-Free', desc: 'Lọc sạch 100% liên kết tài trợ' },
+                          { id: 'kairo', label: 'iMix Ad-Free', desc: 'Lọc sạch 100% liên kết tài trợ' },
                         ] as const
                       ).map((eng) => (
                         <button
@@ -979,7 +981,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                   </div>
 
                   <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800 space-y-3">
-                    <p className="text-sm font-medium">Khi khởi động Imix Browser</p>
+                    <p className="text-sm font-medium">Khi khởi động iMix Browser</p>
                     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800 overflow-hidden">
                       {(
                         [
@@ -1108,13 +1110,13 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                       </div>
                     )}
 
-                    {/* Launch Imix at Windows/macOS startup toggle (just like Chrome!) */}
+                    {/* Launch iMix at Windows/macOS startup toggle (just like Chrome!) */}
                     <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800">
                       {renderToggle(
                         launchAtLogin,
                         () => void handleToggleLaunchAtLogin(),
-                        'Khởi chạy Imix khi Windows / macOS khởi động',
-                        'Tự động mở sẵn Imix để bạn bắt đầu duyệt web và làm việc ngay lập tức.'
+                        'Khởi chạy iMix khi Windows / macOS khởi động',
+                        'Tự động mở sẵn iMix để bạn bắt đầu duyệt web và làm việc ngay lập tức.'
                       )}
                     </div>
                   </div>
@@ -1126,7 +1128,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                     <div>
                       <p className="text-sm font-medium">Nhập dấu trang từ Chrome / Edge / Firefox</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Chọn tệp dấu trang `.html` xuất từ trình duyệt cũ để mang toàn bộ lối tắt sang Imix trong 1 giây.
+                        Chọn tệp dấu trang `.html` xuất từ trình duyệt cũ để mang toàn bộ lối tắt sang iMix trong 1 giây.
                       </p>
                     </div>
                     <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90">
@@ -1171,7 +1173,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                 <div>
                   <h2 className="font-display text-lg font-semibold">Quyền riêng tư & Lá chắn quảng cáo</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                    Imix đã chặn tổng cộng {totalAdsBlocked.toLocaleString('vi-VN')} quảng cáo & trình theo dõi.
+                    iMix đã chặn tổng cộng {totalAdsBlocked.toLocaleString('vi-VN')} quảng cáo & trình theo dõi.
                   </p>
                 </div>
 
@@ -1335,7 +1337,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                   <div>
                     <h2 className="font-display text-lg font-semibold">Tải xuống & Phím tắt</h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Làm chủ tốc độ thao tác với bộ phím tắt quen thuộc chuẩn Chrome & Imix.
+                      Làm chủ tốc độ thao tác với bộ phím tắt quen thuộc chuẩn Chrome & iMix.
                     </p>
                   </div>
                   <button
@@ -1368,7 +1370,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
             {effectiveSection === 'about' && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="font-display text-lg font-semibold">Giới thiệu Imix Browser</h2>
+                  <h2 className="font-display text-lg font-semibold">Giới thiệu iMix Browser</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     Trình duyệt web thế hệ mới siêu tốc, bảo mật và đa tiện ích — trang chủ chính thức{' '}
                     <span className="font-mono font-medium text-sky-600 dark:text-sky-400">{IMIX_DOMAIN}</span>.
@@ -1376,10 +1378,10 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                 </div>
 
                 <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden">
-                  <div className="relative h-44 w-full overflow-hidden bg-[#070D21]">
+                  <div className="relative h-44 w-full overflow-hidden bg-[#F0F7FF] dark:bg-slate-950">
                     <img
                       src={IMIX_OG_THUMBNAIL_URL}
-                      alt="Imix Browser — imix.asia"
+                      alt="iMix Browser — imix.asia"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -1389,7 +1391,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                       <ImixLogo className="w-11 h-11 shadow-md" />
                       <div className="space-y-0.5">
                         <p className="text-sm font-semibold">
-                          Imix Browser v2.0 {desktop ? 'Desktop Edition' : 'Web Edition'}
+                          iMix Browser v2.0 {desktop ? 'Desktop Edition' : 'Web Edition'}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                           {desktop
@@ -1605,7 +1607,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                               }
                             } else {
                               setIpResult(
-                                'Tính năng định tuyến Proxy thật hoạt động trực tiếp trên Imix Desktop (.exe / .dmg).'
+                                'Tính năng định tuyến Proxy thật hoạt động trực tiếp trên iMix Desktop (.exe / .dmg).'
                               );
                             }
                           } finally {
@@ -1637,7 +1639,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                     Quy tắc tự động định tuyến URL theo Hồ sơ
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Khi bạn mở tên miền trùng khớp, Imix sẽ tự động chuyển sang đúng hồ sơ & kho cookie tương ứng — không bao giờ đăng nhập nhầm tài khoản.
+                    Khi bạn mở tên miền trùng khớp, iMix sẽ tự động chuyển sang đúng hồ sơ & kho cookie tương ứng — không bao giờ đăng nhập nhầm tài khoản.
                   </p>
                 </div>
 
@@ -1780,7 +1782,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                     onClick={async () => {
                       if (!desktop?.loadExtension) {
                         notify(
-                          'Tính năng nạp Tiện ích Chrome (.crx / unpacked) hoạt động trên Imix Desktop (.exe / .dmg).'
+                          'Tính năng nạp Tiện ích Chrome (.crx / unpacked) hoạt động trên iMix Desktop (.exe / .dmg).'
                         );
                         return;
                       }
@@ -1807,7 +1809,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                   </button>
                 </div>
 
-                {/* Built-in Imix Native Modules */}
+                {/* Built-in iMix Native Modules */}
                 <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                     Tiện ích nhân gốc tích hợp sẵn (Không tốn RAM)
@@ -1819,7 +1821,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                         desc: 'Chặn quảng cáo cấp mạng + xóa khoảng trống + tự qua quảng cáo YouTube.',
                       },
                       {
-                        name: 'Imix Media Downloader (Video / MP3)',
+                        name: 'iMix Media Downloader (Video / MP3)',
                         desc: 'Tự động bắt luồng MP4, MP3, M3U8 và xem nổi PiP như Cốc Cốc.',
                       },
                       {
@@ -1906,7 +1908,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                         Chưa cài thêm tiện ích Chrome ngoài
                       </p>
                       <p className="text-[11px] text-slate-500 max-w-md mx-auto leading-relaxed">
-                        Trên Imix Desktop, giải nén bất kỳ tiện ích Chrome (.crx / .zip như Meta Pixel Helper, React DevTools, Google Dịch) thành thư mục chứa <code className="font-mono">manifest.json</code> rồi bấm nút <strong>+ Tải tiện ích Chrome</strong> ở góc trên.
+                        Trên iMix Desktop, giải nén bất kỳ tiện ích Chrome (.crx / .zip như Meta Pixel Helper, React DevTools, Google Dịch) thành thư mục chứa <code className="font-mono">manifest.json</code> rồi bấm nút <strong>+ Tải tiện ích Chrome</strong> ở góc trên.
                       </p>
                     </div>
                   )}

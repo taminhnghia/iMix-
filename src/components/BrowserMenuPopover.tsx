@@ -15,12 +15,15 @@ import {
   KeyRound,
   Layers,
   Lock,
+  Mail,
   Maximize2,
   Minus,
+  Package,
   Palette,
   PanelLeft,
   PanelRight,
   Plus,
+  Presentation,
   Printer,
   Puzzle,
   Search,
@@ -71,6 +74,10 @@ interface BrowserMenuPopoverProps {
   onPrintPage?: () => void;
   onOpenDevTools?: () => void;
   onTriggerBossKey?: () => void;
+  demoMode?: boolean;
+  onToggleDemoMode?: () => void;
+  onOpenTempMail?: () => void;
+  onOpenTabPack?: () => void;
   windowLabel?: string;
   onTriggerLock: () => void;
 }
@@ -114,6 +121,10 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
   onPrintPage,
   onOpenDevTools,
   onTriggerBossKey,
+  demoMode = false,
+  onToggleDemoMode,
+  onOpenTempMail,
+  onOpenTabPack,
   windowLabel,
   onTriggerLock,
 }) => {
@@ -206,6 +217,33 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           </span>
           <span className="text-[10px] font-mono text-slate-400">Shift+Esc</span>
         </button>
+        {onToggleDemoMode && (
+          <button type="button" onClick={() => run(onToggleDemoMode)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <Presentation className="w-3.5 h-3.5 text-emerald-500" />
+              Chia sẻ màn hình an toàn
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">
+              {demoMode ? 'Đang bật' : 'Alt+M'}
+            </span>
+          </button>
+        )}
+        {onOpenTempMail && (
+          <button type="button" onClick={() => run(onOpenTempMail)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <Mail className="w-3.5 h-3.5 text-sky-500" />
+              Email Ẩn Danh & Tự bắt OTP
+            </span>
+          </button>
+        )}
+        {onOpenTabPack && (
+          <button type="button" onClick={() => run(onOpenTabPack)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <Package className="w-3.5 h-3.5 text-violet-500" />
+              Gói Tab Chia Sẻ (.imix)
+            </span>
+          </button>
+        )}
         {onTriggerBossKey && (
           <button type="button" onClick={() => run(onTriggerBossKey)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
@@ -287,7 +325,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           {/* GROUP 1: IMIX CỦA BẠN */}
           <div className="space-y-1.5">
             <p className="px-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-              Imix của bạn
+              iMix của bạn
             </p>
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs divide-y divide-slate-100 dark:divide-slate-800/80">
               {/* Active Profile Pill Row */}
@@ -298,7 +336,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <img
-                    src={activeProfilePhotoUrl || '/imix-avatar.jpg'}
+                    src={activeProfilePhotoUrl || '/imix-avatar.jpg?v=2'}
                     alt={activeProfileName || activeProfileInitials}
                     referrerPolicy="no-referrer"
                     className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"

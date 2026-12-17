@@ -7,6 +7,7 @@ import {
   Languages,
   Layers,
   Loader2,
+  Mail,
   MessageCircle,
   MessagesSquare,
   RefreshCw,
@@ -28,6 +29,7 @@ interface MiniAppSidebarProps {
   onOpenNotes: () => void;
   onOpenSnippets?: () => void;
   onOpenDropShelf?: () => void;
+  onOpenTempMail?: () => void;
   onOpenInTab: (url: string) => void;
 }
 
@@ -64,6 +66,7 @@ export const MiniAppSidebar: React.FC<MiniAppSidebarProps> = ({
   onOpenNotes,
   onOpenSnippets,
   onOpenDropShelf,
+  onOpenTempMail,
   onOpenInTab,
 }) => {
   const isDesktop = isElectronDesktop();
@@ -269,7 +272,7 @@ export const MiniAppSidebar: React.FC<MiniAppSidebarProps> = ({
                           {info.label}
                         </h4>
                         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                          {info.subtitle}. Trên bản Imix Desktop, ứng dụng này chạy trực tiếp trong thanh bên cạnh.
+                          {info.subtitle}. Trên bản iMix Desktop, ứng dụng này chạy trực tiếp trong thanh bên cạnh.
                         </p>
                       </div>
                       <button
@@ -373,6 +376,17 @@ export const MiniAppSidebar: React.FC<MiniAppSidebarProps> = ({
             className="w-8 h-8 rounded-xl flex items-center justify-center text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition-colors"
           >
             <Layers className="w-4 h-4" />
+          </button>
+        )}
+
+        {onOpenTempMail && (
+          <button
+            type="button"
+            onClick={onOpenTempMail}
+            title="Email Ẩn Danh 1 Chạm & Tự bắt OTP"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-violet-600 dark:text-violet-400 hover:bg-violet-500/10 transition-colors"
+          >
+            <Mail className="w-4 h-4" />
           </button>
         )}
       </aside>

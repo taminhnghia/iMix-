@@ -824,7 +824,7 @@ function createMainWindow(startUrl, options = {}) {
     minWidth: 960,
     minHeight: 620,
     show: false,
-    title: options.label ? `[${options.label}] — Imix Browser` : 'Imix Browser',
+    title: options.label ? `[${options.label}] — iMix Browser` : 'iMix Browser',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     backgroundColor: '#0B1120',
     // Frameless Chrome/Arc-style unified titlebar!
@@ -1100,7 +1100,7 @@ ipcMain.handle('kairo:set-window-meta', (event, payload) => {
     if (process.platform === 'win32' && typeof win.setOverlayIcon === 'function') {
       if (typeof badgeDataUrl === 'string' && badgeDataUrl.startsWith('data:image/')) {
         const overlay = nativeImage.createFromDataURL(badgeDataUrl);
-        win.setOverlayIcon(overlay, typeof label === 'string' ? label.slice(0, 60) : 'Imix');
+        win.setOverlayIcon(overlay, typeof label === 'string' ? label.slice(0, 60) : 'iMix');
       } else {
         win.setOverlayIcon(null, '');
       }
@@ -1545,7 +1545,7 @@ ipcMain.handle('kairo:google-signin', async (_event, payload) => {
       height: 700,
       parent: mainWindow || undefined,
       modal: false,
-      title: 'Đăng nhập Google — Imix Browser',
+      title: 'Đăng nhập Google — iMix Browser',
       icon: fs.existsSync(iconPath) ? iconPath : undefined,
       autoHideMenuBar: true,
       backgroundColor: '#FFFFFF',

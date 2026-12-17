@@ -1,22 +1,37 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BookmarkCheck,
+  Check,
   ChevronDown,
   ChevronUp,
+  Clock,
+  Copy,
   ExternalLink,
   Film,
   Maximize2,
   Minimize2,
   Music2,
+  Pause,
   PictureInPicture2,
   Play,
+  Plus,
   Search,
   ShieldCheck,
+  StickyNote,
   ThumbsUp,
+  Trash2,
   Tv,
   UserRound,
 } from 'lucide-react';
 import { PipVideoState, YouTubePageData, YouTubeVideoItem } from '../types/browser';
+import {
+  formatTimestampSec,
+  loadVideoNotes,
+  parseTimestampToSec,
+  saveVideoNotes,
+  type VideoTimestampNote,
+} from '../lib/powerTools';
 
 interface YouTubeViewportProps {
   data: YouTubePageData;
@@ -129,9 +144,18 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
   // Watch mode interactive state
   const [startSeconds, setStartSeconds] = useState<number>(0);
   const [descExpanded, setDescExpanded] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<'related' | 'channel'>('related');
+  const [sidebarTab, setSidebarTab] = useState<'related' | 'channel' | 'notes'>('related');
   const [channelVideos, setChannelVideos] = useState<YouTubeVideoItem[] | null>(null);
   const [loadingChannelVideos, setLoadingChannelVideos] = useState(false);
+
+  // Video Timestamp Notes state
+  const [allVideoNotes, setAllVideoNotes] = useState<VideoTimestampNote[]>(() => loadVideoNotes());
+  const [elapsedSec, setElapsedSec] = useState<number>(0);
+  const [clockRunning, setClockRunning] = useState<boolean>(true);
+  const [noteTimeInput, setNoteTimeInput] = useState<string>('');
+  const [noteDraft, setNoteDraft] = useState<string>('');
+  const [copiedNotesMd, setCopiedNotesMd] = useState(false);
+  const noteInputRef = useRef<HTMLInputElement>(null);
 
   // Channel mode interactive state
   const [channelFilter, setChannelFilter] = useState('');
@@ -139,6 +163,88 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
 
   const activeVideoId = data.mode === 'watch' ? data.videoId : null;
   const channelInfo = data.mode === 'channel' ? data.channel : null;
+
+  // Reset clock on new video or timestamp jump
+  useEffect(() => {
+    setElapsedSec(startSeconds);
+    setClockRunning(Boolean(activeVideoId));
+  }, [activeVideoId, startSeconds]);
+
+  // Live 1s playback clock while watching
+  useEffect(() => {
+    if (!activeVideoId || !clockRunning) return;
+    const timer = window.setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeVideoId, clockRunning]);
+
+  // Alt+N quick focus timestamp note
+  useEffect(() => {
+    if (!activeVideoId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setSidebarTab('notes');
+        window.setTimeout(() => noteInputRef.current?.focus(), 40);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeVideoId]);
+
+  const currentVideoNotes = useMemo(
+    () =>
+      activeVideoId
+        ? allVideoNotes
+            .filter((n) => n.videoId === activeVideoId)
+            .sort((a, b) => a.seconds - b.seconds)
+        : [],
+    [allVideoNotes, activeVideoId]
+  );
+
+  const handleAddTimestampNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeVideoId || !noteDraft.trim()) return;
+    const seconds = noteTimeInput.trim()
+      ? parseTimestampToSec(noteTimeInput.trim())
+      : elapsedSec;
+    const item: VideoTimestampNote = {
+      id: `vn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      videoId: activeVideoId,
+      videoTitle: data.videoTitle || 'Video YouTube',
+      seconds,
+      text: noteDraft.trim(),
+      createdAtMs: Date.now(),
+    };
+    const next = [item, ...allVideoNotes].slice(0, 200);
+    setAllVideoNotes(next);
+    saveVideoNotes(next);
+    setNoteDraft('');
+    setNoteTimeInput('');
+  };
+
+  const handleDeleteTimestampNote = (id: string) => {
+    const next = allVideoNotes.filter((n) => n.id !== id);
+    setAllVideoNotes(next);
+    saveVideoNotes(next);
+  };
+
+  const handleCopyNotesMarkdown = () => {
+    if (!activeVideoId || currentVideoNotes.length === 0) return;
+    const lines = [
+      `# ${data.videoTitle || 'Ghi chú Video'}`,
+      `Nguồn: https://www.youtube.com/watch?v=${activeVideoId}`,
+      '',
+      ...currentVideoNotes.map(
+        (n) =>
+          `- **[${formatTimestampSec(n.seconds)}](https://www.youtube.com/watch?v=${activeVideoId}&t=${n.seconds}s)** — ${n.text}`
+      ),
+    ];
+    navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
+    setCopiedNotesMd(true);
+    setTimeout(() => setCopiedNotesMd(false), 2000);
+  };
 
   const runYouTubeSearch = async (query: string, topicLabel = '') => {
     const trimmed = query.trim();
@@ -238,7 +344,7 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
               <span className="font-display font-bold text-sm tracking-tight">
                 {isMusicPortal ? siteName : 'YouTube'}{' '}
                 <span className="text-slate-400 font-normal">
-                  · {isMusicPortal ? 'Imix Music' : 'Imix Cinema'}
+                  · {isMusicPortal ? 'iMix Music' : 'iMix Cinema'}
                 </span>
               </span>
             </button>
@@ -253,7 +359,7 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder={
                   isMusicPortal
-                    ? 'Tìm bài hát, ca sĩ, MV trên Imix Music...'
+                    ? 'Tìm bài hát, ca sĩ, MV trên iMix Music...'
                     : 'Tìm kiếm video, kênh YouTube, bài hát...'
                 }
                 className="flex-1 bg-transparent text-xs sm:text-sm focus:outline-none placeholder:text-slate-400"
@@ -480,13 +586,13 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
               </div>
             </div>
 
-            {/* Dual-Tab Sidebar: Đề xuất (Real Related) & Cùng kênh (Same Creator Videos) */}
+            {/* Multi-Tab Sidebar: Đề xuất | Cùng kênh | Ghi chú mốc thời gian */}
             <div className={theaterMode ? 'space-y-3' : 'lg:col-span-4 space-y-3'}>
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setSidebarTab('related')}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     sidebarTab === 'related'
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -499,7 +605,7 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
                   <button
                     type="button"
                     onClick={() => void loadSameChannelVideos()}
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       sidebarTab === 'channel'
                         ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -509,9 +615,122 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
                     Cùng kênh
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab('notes')}
+                  title="Ghi chú kèm mốc thời gian (Alt+N)"
+                  className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    sidebarTab === 'notes'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <StickyNote className="w-3.5 h-3.5 text-amber-500" />
+                  Ghi chú{currentVideoNotes.length > 0 ? ` (${currentVideoNotes.length})` : ''}
+                </button>
               </div>
 
-              {sidebarTab === 'channel' && loadingChannelVideos ? (
+              {sidebarTab === 'notes' ? (
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-3">
+                  {/* Live Clock & Export */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold text-sky-600 dark:text-sky-400">
+                      <Clock className="w-3.5 h-3.5" />
+                      {formatTimestampSec(elapsedSec)}
+                      <button
+                        type="button"
+                        onClick={() => setClockRunning((v) => !v)}
+                        title={clockRunning ? 'Tạm dừng đồng hồ mốc giờ' : 'Tiếp tục đếm giờ'}
+                        className="ml-1 p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500"
+                      >
+                        {clockRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                      </button>
+                    </div>
+                    {currentVideoNotes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleCopyNotesMarkdown}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold transition-colors"
+                      >
+                        {copiedNotesMd ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedNotesMd ? 'Đã chép MD' : 'Chép Markdown'}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Quick Timestamp Note Form */}
+                  <form onSubmit={handleAddTimestampNote} className="space-y-2">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={noteTimeInput}
+                        onChange={(e) => setNoteTimeInput(e.target.value)}
+                        placeholder={formatTimestampSec(elapsedSec)}
+                        title="Để trống sẽ tự lấy mốc hiện tại, hoặc nhập mm:ss"
+                        className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-center focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                      />
+                      <input
+                        ref={noteInputRef}
+                        type="text"
+                        value={noteDraft}
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                        placeholder="Ghi chú nhanh tại mốc này... (Alt+N)"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!noteDraft.trim()}
+                        className="p-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white shrink-0 transition-colors"
+                        title="Lưu ghi chú mốc giờ"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Saved Notes List */}
+                  {currentVideoNotes.length === 0 ? (
+                    <div className="py-6 text-center space-y-1">
+                      <BookmarkCheck className="w-6 h-6 mx-auto text-amber-500/70" />
+                      <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Chưa có ghi chú nào cho video này
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Nhấn <span className="font-mono">Alt+N</span> để ghi chú kèm mốc thời gian, bấm vào mốc để tua phát đúng giây đó!
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-0.5">
+                      {currentVideoNotes.map((note) => (
+                        <div
+                          key={note.id}
+                          className="group flex items-start gap-2 p-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setStartSeconds(note.seconds)}
+                            title={`Tua tới ${formatTimestampSec(note.seconds)}`}
+                            className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 hover:bg-sky-600 hover:text-white text-[11px] font-mono font-bold shrink-0 transition-colors"
+                          >
+                            {formatTimestampSec(note.seconds)}
+                          </button>
+                          <p className="flex-1 text-xs text-slate-700 dark:text-slate-200 leading-relaxed break-words">
+                            {note.text}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTimestampNote(note.id)}
+                            title="Xóa ghi chú"
+                            className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-500 transition-opacity shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : sidebarTab === 'channel' && loadingChannelVideos ? (
                 <div className="space-y-3">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex gap-2.5 animate-pulse">

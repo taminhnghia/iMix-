@@ -45,7 +45,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
-              Tải lại Imix
+              Tải lại iMix
             </button>
           </div>
         </div>

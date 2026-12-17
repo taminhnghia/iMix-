@@ -85,6 +85,9 @@ interface WebViewportProps {
   onPinToDropShelf?: (text: string, sourceUrl?: string) => void;
   onFormDraft?: (draft: { url: string; pageTitle: string; fieldLabel: string; text: string }) => void;
   onPageDigest?: (tabId: string, digest: string) => void;
+  syncScrollEnabled?: boolean;
+  onScrollRatio?: (ratio: number) => void;
+  externalScrollRatio?: { ratio: number; seq: number } | null;
   onSyncDesktopTab?: (
     tabId: string,
     patch: {
@@ -210,6 +213,9 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   onPinToDropShelf,
   onFormDraft,
   onPageDigest,
+  syncScrollEnabled = false,
+  onScrollRatio,
+  externalScrollRatio,
   onSyncDesktopTab,
 }) => {
   const accent = ACCENT_THEMES[settings.accentColor];
@@ -234,6 +240,28 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   const cleanIframeRef = useRef<HTMLIFrameElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const readerContainerRef = useRef<HTMLDivElement>(null);
+  const suppressScrollUntilRef = useRef<number>(0);
+
+  // Apply external sync-scroll ratio from paired Split View pane
+  useEffect(() => {
+    if (!syncScrollEnabled || !externalScrollRatio) return;
+    const el = readerContainerRef.current;
+    if (el) {
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      suppressScrollUntilRef.current = Date.now() + 180;
+      el.scrollTop = Math.round(maxScroll * Math.min(1, Math.max(0, externalScrollRatio.ratio)));
+    }
+  }, [syncScrollEnabled, externalScrollRatio]);
+
+  const handleReaderScroll = useCallback(() => {
+    if (!syncScrollEnabled || !onScrollRatio) return;
+    if (Date.now() < suppressScrollUntilRef.current) return;
+    const el = readerContainerRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    if (maxScroll <= 4) return;
+    onScrollRatio(Math.min(1, Math.max(0, el.scrollTop / maxScroll)));
+  }, [syncScrollEnabled, onScrollRatio]);
 
   // Stop speech when tab/page changes or component unmounts
   const stopSpeaking = useCallback(() => {
@@ -462,6 +490,9 @@ export const WebViewport: React.FC<WebViewportProps> = ({
         onLittlePreview={onLittlePreview}
         onFormDraft={onFormDraft}
         onPageDigest={onPageDigest}
+        syncScrollEnabled={syncScrollEnabled}
+        onScrollRatio={onScrollRatio}
+        externalScrollRatio={externalScrollRatio}
       />
     );
   }
@@ -521,7 +552,7 @@ export const WebViewport: React.FC<WebViewportProps> = ({
     );
   }
 
-  // 5. Ad-Free Imix Search Results View
+  // 5. Ad-Free iMix Search Results View
   if (
     (tab.url.startsWith('imix://search?q=') ||
       tab.url.startsWith('kairo://search?q=') ||
@@ -835,6 +866,7 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   return (
     <div
       ref={readerContainerRef}
+      onScroll={handleReaderScroll}
       onMouseUp={handleReaderMouseUp}
       className={`relative h-full w-full overflow-y-auto transition-colors ${readerCanvasClass}`}
     >

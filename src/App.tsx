@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlarmClock,
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
@@ -14,6 +15,7 @@ import {
   FolderKanban,
   Home,
   KeyRound,
+  Link2,
   Lock,
   Minimize2,
   Minus,
@@ -103,6 +105,9 @@ import { DropShelfModal } from './components/DropShelfModal';
 import { QuickQrModal } from './components/QuickQrModal';
 import { BossKeyOverlay } from './components/BossKeyOverlay';
 import { PageToolsPopover, type AutoRefreshConfig } from './components/PageToolsPopover';
+import { TempMailModal } from './components/TempMailModal';
+import { TabPackModal } from './components/TabPackModal';
+import { DemoPrivacyOverlay } from './components/DemoPrivacyOverlay';
 import {
   type BrowserProfile,
   type ProfileProxyConfig,
@@ -115,14 +120,18 @@ import {
 } from './lib/profiles';
 import {
   type ClipboardEntry,
+  computeSnoozeWakeTime,
+  decodeTabPackInput,
   type DetectedMediaItem,
   type DropShelfItem,
   type FormDraftItem,
+  formatSnoozeTime,
   loadClipboardHistory,
   loadDropShelf,
   loadFormDrafts,
   loadRoutingRules,
   loadSnippets,
+  loadSnoozedTabs,
   matchUrlRoutingRule,
   playAlertChime,
   saveClipboardHistory,
@@ -130,7 +139,11 @@ import {
   saveFormDrafts,
   saveRoutingRules,
   saveSnippets,
+  saveSnoozedTabs,
   type SnippetItem,
+  type SnoozedTabItem,
+  type SnoozePresetId,
+  type TabPackPayload,
   upsertFormDraft,
   type UrlRoutingRule,
 } from './lib/powerTools';
@@ -274,7 +287,7 @@ function loadRestoredSession(): {
             id: typeof t.id === 'string' && t.id ? t.id : createSafeId('tab'),
             title:
               t.url === 'imix://settings' || t.url === 'kairo://settings'
-                ? 'Cài đặt — Imix'
+                ? 'Cài đặt — iMix'
                 : typeof t.title === 'string' && t.title
                 ? t.title
                 : extractDomain(t.url) || 'Tab mới',
@@ -404,6 +417,18 @@ export default function App() {
   const [pageToolsOpen, setPageToolsOpen] = useState(false);
   const [quickQr, setQuickQr] = useState<{ value: string; title?: string } | null>(null);
   const [bossKeyOpen, setBossKeyOpen] = useState(false);
+  const [tempMailOpen, setTempMailOpen] = useState(false);
+  const [tabPackOpen, setTabPackOpen] = useState(false);
+  const [incomingTabPack, setIncomingTabPack] = useState<TabPackPayload | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [snoozedTabs, setSnoozedTabs] = useState<SnoozedTabItem[]>(() => loadSnoozedTabs());
+  const [syncScrollSplit, setSyncScrollSplit] = useState(false);
+  const [splitScrollEvent, setSplitScrollEvent] = useState<{
+    source: 'left' | 'right';
+    ratio: number;
+    seq: number;
+  } | null>(null);
+  const splitScrollSeqRef = useRef(0);
   const [autoRefreshMap, setAutoRefreshMap] = useState<Record<string, AutoRefreshConfig>>({});
   const [autoRefreshNowMs, setAutoRefreshNowMs] = useState(() => Date.now());
 
@@ -588,7 +613,7 @@ export default function App() {
     );
   }, [cloud.user?.email, cloud.user?.photoURL, activeProfileId]);
 
-  // Automatic Session Persistence: restore open non-incognito tabs next time Imix opens
+  // Automatic Session Persistence: restore open non-incognito tabs next time iMix opens
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
@@ -801,7 +826,7 @@ export default function App() {
               : tab.historyStack;
             return {
               ...tab,
-              title: 'Cài đặt — Imix',
+              title: 'Cài đặt — iMix',
               url: 'imix://settings',
               faviconUrl: null,
               isSleeping: false,
@@ -1740,7 +1765,7 @@ export default function App() {
         ctx.fillRect(48, 48, canvas.width - 96, canvas.height - 96);
         ctx.fillStyle = '#38BDF8';
         ctx.font = 'bold 28px sans-serif';
-        ctx.fillText('Imix Browser (imix.asia) — Quick Snapshot', 92, 128);
+        ctx.fillText('iMix Browser (imix.asia) — Quick Snapshot', 92, 128);
         ctx.fillStyle = '#F8FAFC';
         ctx.font = 'bold 38px sans-serif';
         ctx.fillText((activeTab.title || 'Trang hiện tại').slice(0, 56), 92, 210);
@@ -1750,7 +1775,7 @@ export default function App() {
         ctx.fillStyle = '#CBD5E1';
         ctx.font = '22px sans-serif';
         ctx.fillText(
-          'Mẹo: Cài Imix Desktop (.exe / .dmg) tại imix.asia để chụp trực tiếp toàn bộ giao diện trang web gốc.',
+          'Mẹo: Cài iMix Desktop (.exe / .dmg) tại imix.asia để chụp trực tiếp toàn bộ giao diện trang web gốc.',
           92,
           360
         );
@@ -2128,6 +2153,145 @@ export default function App() {
     [handleAddDropShelfItem]
   );
 
+  // Sync-Scroll Split View helper
+  const handleSplitScrollEmit = useCallback((source: 'left' | 'right', ratio: number) => {
+    splitScrollSeqRef.current += 1;
+    setSplitScrollEvent({ source, ratio, seq: splitScrollSeqRef.current });
+  }, []);
+
+  // Tab Snooze handlers (close tab now to save RAM, reopen automatically when due)
+  const handleSnoozeTab = useCallback(
+    (tabId: string, preset: SnoozePresetId) => {
+      const target = tabs.find((t) => t.id === tabId);
+      if (!target || !/^https?:\/\//i.test(target.url)) return;
+      const wakeAtMs = computeSnoozeWakeTime(preset);
+      const item: SnoozedTabItem = {
+        id: `snz_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title: target.title || target.url,
+        url: target.url,
+        faviconUrl: target.faviconUrl,
+        workspaceId: target.workspaceId,
+        wakeAtMs,
+        createdAtMs: Date.now(),
+      };
+      setSnoozedTabs((prev) => {
+        const next = [item, ...prev].sort((a, b) => a.wakeAtMs - b.wakeAtMs).slice(0, 50);
+        saveSnoozedTabs(next);
+        return next;
+      });
+      closeTab(tabId);
+      setRoutingToast(`Đã hẹn giờ mở lại “${item.title.slice(0, 32)}” lúc ${formatSnoozeTime(wakeAtMs)}`);
+      setTimeout(() => setRoutingToast(null), 3200);
+    },
+    [tabs, closeTab]
+  );
+
+  const handleWakeSnoozedTab = useCallback(
+    (snoozeId: string) => {
+      const target = snoozedTabs.find((s) => s.id === snoozeId);
+      if (!target) return;
+      setSnoozedTabs((prev) => {
+        const next = prev.filter((s) => s.id !== snoozeId);
+        saveSnoozedTabs(next);
+        return next;
+      });
+      const nextTab = createInitialTab(target.workspaceId || workspaceId, false);
+      setWorkspaceId(target.workspaceId || workspaceId);
+      setTabs((prev) => [...prev, nextTab]);
+      setActiveTabId(nextTab.id);
+      void navigateTab(nextTab.id, target.url);
+    },
+    [snoozedTabs, workspaceId, navigateTab]
+  );
+
+  const handleDeleteSnoozedTab = useCallback((snoozeId: string) => {
+    setSnoozedTabs((prev) => {
+      const next = prev.filter((s) => s.id !== snoozeId);
+      saveSnoozedTabs(next);
+      return next;
+    });
+  }, []);
+
+  // Auto-check due Snoozed Tabs every 15 seconds
+  useEffect(() => {
+    const checkDue = () => {
+      const now = Date.now();
+      const due = snoozedTabs.filter((item) => item.wakeAtMs <= now);
+      if (due.length === 0) return;
+      const remaining = snoozedTabs.filter((item) => item.wakeAtMs > now);
+      setSnoozedTabs(remaining);
+      saveSnoozedTabs(remaining);
+      playAlertChime();
+
+      const createdTabs: BrowserTab[] = [];
+      for (const item of due) {
+        const nextTab = createInitialTab(item.workspaceId || workspaceId, false);
+        createdTabs.push(nextTab);
+      }
+      if (createdTabs.length > 0) {
+        setTabs((prev) => [...prev, ...createdTabs]);
+        setActiveTabId(createdTabs[0].id);
+        due.forEach((item, idx) => {
+          void navigateTab(createdTabs[idx].id, item.url);
+        });
+        setRoutingToast(`⏰ Đã tự mở lại ${due.length} tab hẹn giờ: ${due[0].title.slice(0, 36)}`);
+        setTimeout(() => setRoutingToast(null), 4000);
+      }
+    };
+    const interval = window.setInterval(checkDue, 15_000);
+    return () => window.clearInterval(interval);
+  }, [snoozedTabs, workspaceId, navigateTab]);
+
+  // Shareable Tab Pack (.imix / ?pack=...) launcher & URL auto-detector
+  const handleLaunchTabPack = useCallback(
+    (pack: TabPackPayload, asTabGroup: boolean) => {
+      if (!pack.tabs.length) return;
+      let groupId: string | undefined;
+      if (asTabGroup) {
+        const color = GROUP_COLOR_LIST[tabGroups.length % GROUP_COLOR_LIST.length];
+        groupId = `grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        setTabGroups((prev) => [
+          ...prev,
+          { id: groupId!, label: pack.name.slice(0, 26), color, collapsed: false },
+        ]);
+      }
+      const newTabs: BrowserTab[] = pack.tabs.map((link) => {
+        const t = createInitialTab(workspaceId, false);
+        t.title = link.title;
+        if (groupId) t.groupId = groupId;
+        return t;
+      });
+      setTabs((prev) => [...prev, ...newTabs]);
+      setActiveTabId(newTabs[0].id);
+      pack.tabs.forEach((link, idx) => {
+        void navigateTab(newTabs[idx].id, link.url);
+      });
+      setIncomingTabPack(null);
+      setRoutingToast(`Đã mở gói “${pack.name}” (${pack.tabs.length} trang)`);
+      setTimeout(() => setRoutingToast(null), 3000);
+    },
+    [tabGroups.length, workspaceId, navigateTab]
+  );
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawPack = params.get('pack');
+      if (!rawPack) return;
+      const decoded = decodeTabPackInput(rawPack);
+      if (decoded) {
+        setIncomingTabPack(decoded);
+        setTabPackOpen(true);
+      }
+      params.delete('pack');
+      const cleanSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    } catch {
+      // ignore malformed URL query
+    }
+  }, []);
+
   const handleUseCurrentTabsAsStartup = useCallback(() => {
     const urls = tabs
       .map((t) => t.url)
@@ -2386,6 +2550,9 @@ export default function App() {
       } else if (e.altKey && key === 'b') {
         e.preventDefault();
         setBossKeyOpen((v) => !v);
+      } else if (e.altKey && key === 'm') {
+        e.preventDefault();
+        setDemoMode((v) => !v);
       } else if (e.altKey && key === 'l') {
         e.preventDefault();
         handleTriggerLock();
@@ -2408,7 +2575,11 @@ export default function App() {
         e.preventDefault();
         createNewTab(true);
       } else if (e.key === 'Escape') {
-        if (quickQr) setQuickQr(null);
+        if (tempMailOpen) setTempMailOpen(false);
+        else if (tabPackOpen) {
+          setTabPackOpen(false);
+          setIncomingTabPack(null);
+        } else if (quickQr) setQuickQr(null);
         else if (pageToolsOpen) setPageToolsOpen(false);
         else if (dropShelfOpen) setDropShelfOpen(false);
         else if (littlePreviewUrl) setLittlePreviewUrl(null);
@@ -2437,6 +2608,8 @@ export default function App() {
     handleCaptureScreenshot,
     handlePrintActivePage,
     handleOpenDevTools,
+    tempMailOpen,
+    tabPackOpen,
     quickQr,
     pageToolsOpen,
     dropShelfOpen,
@@ -2651,7 +2824,7 @@ export default function App() {
             isDesktopApp ? 'app-drag' : ''
           } ${chromeTopClass}`}
         >
-          {/* Imix Brand, Taskbar Window Label & Workspace Switcher */}
+          {/* iMix Brand, Taskbar Window Label & Workspace Switcher */}
           <div className="flex items-center gap-2 shrink-0 pr-2 border-r border-slate-300/60 dark:border-slate-800 app-no-drag">
             <div className="flex items-center gap-1.5 pl-0.5">
               <ImixLogo className="w-5 h-5" />
@@ -2785,7 +2958,9 @@ export default function App() {
                           />
                         )}
 
-                        <span className="truncate flex-1 font-medium">{tab.title}</span>
+                        <span className="truncate flex-1 font-medium">
+                          {demoMode && !isActive ? 'Tab riêng tư' : tab.title}
+                        </span>
 
                         <button
                           type="button"
@@ -2899,7 +3074,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void desktopBridge?.windowControl?.('close')}
-                  title="Đóng Imix Browser"
+                  title="Đóng iMix Browser"
                   className="h-full w-11 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-rose-600 hover:text-white transition-colors"
                 >
                   <X className="w-4 h-4" />
@@ -3228,7 +3403,7 @@ export default function App() {
                 className="w-6 h-6 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700"
               />
               <span className="hidden lg:inline max-w-24 truncate">
-                {activeProfile.name}
+                {demoMode ? 'Chế độ Demo' : activeProfile.name}
               </span>
             </button>
 
@@ -3239,7 +3414,7 @@ export default function App() {
                 setProfileHubOpen(false);
                 setMenuOpen((v) => !v);
               }}
-              title="Tùy chỉnh và điều khiển Imix Browser"
+              title="Tùy chỉnh và điều khiển iMix Browser"
               className={`p-1.5 rounded-full transition-colors ${
                 menuOpen
                   ? accent.softBg
@@ -3259,8 +3434,8 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. OPTIONAL BOOKMARK BAR WITH REAL FAVICONS + HOVER PREFETCH */}
-      {!focusMode && settings.showBookmarkBar && !isIncognitoActive && cloud.bookmarks.length > 0 && (
+      {/* 3. OPTIONAL BOOKMARK BAR WITH REAL FAVICONS + HOVER PREFETCH (auto-hidden in Demo Mode) */}
+      {!focusMode && !demoMode && settings.showBookmarkBar && !isIncognitoActive && cloud.bookmarks.length > 0 && (
         <div className="px-3 py-1 bg-slate-50 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center gap-1 overflow-x-auto text-xs">
           {cloud.bookmarks.slice(0, 10).map((bm) => (
             <button
@@ -3287,8 +3462,8 @@ export default function App() {
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate font-medium">
                 {updateStatus.status === 'downloaded'
-                  ? `Phiên bản Imix Desktop ${updateStatus.version || 'mới'} đã sẵn sàng cài đặt!`
-                  : `Có bản cập nhật Imix Desktop ${updateStatus.version || 'mới'} trên GitHub.`}
+                  ? `Phiên bản iMix Desktop ${updateStatus.version || 'mới'} đã sẵn sàng cài đặt!`
+                  : `Có bản cập nhật iMix Desktop ${updateStatus.version || 'mới'} trên GitHub.`}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -3391,7 +3566,9 @@ export default function App() {
                     ) : (
                       <SiteFavicon url={tab.url} explicitSrc={tab.faviconUrl} title={tab.title} size="sm" />
                     )}
-                    <span className="truncate flex-1 font-medium">{tab.title}</span>
+                    <span className="truncate flex-1 font-medium">
+                      {demoMode && !isActive ? 'Tab riêng tư' : tab.title}
+                    </span>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -3504,6 +3681,13 @@ export default function App() {
                         onPinToDropShelf={handlePinTextToDropShelf}
                         onFormDraft={handleFormDraft}
                         onPageDigest={handlePageDigest}
+                        syncScrollEnabled={Boolean(splitTab && syncScrollSplit && isCurrent)}
+                        onScrollRatio={(ratio) => handleSplitScrollEmit('left', ratio)}
+                        externalScrollRatio={
+                          splitScrollEvent && splitScrollEvent.source === 'right'
+                            ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
+                            : null
+                        }
                         activePartition={activeProfile.partition}
                         renderSettingsView={renderSettingsView}
                       />
@@ -3557,6 +3741,13 @@ export default function App() {
                 onPinToDropShelf={handlePinTextToDropShelf}
                 onFormDraft={handleFormDraft}
                 onPageDigest={handlePageDigest}
+                syncScrollEnabled={Boolean(splitTab && syncScrollSplit)}
+                onScrollRatio={(ratio) => handleSplitScrollEmit('left', ratio)}
+                externalScrollRatio={
+                  splitScrollEvent && splitScrollEvent.source === 'right'
+                    ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
+                    : null
+                }
                 activePartition={activeProfile.partition}
                 renderSettingsView={renderSettingsView}
               />
@@ -3594,6 +3785,19 @@ export default function App() {
                     <span className="truncate">{splitTab.title}</span>
                   </button>
                   <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSyncScrollSplit((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                        syncScrollSplit
+                          ? 'bg-sky-600 text-white shadow-2xs'
+                          : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-slate-700'
+                      }`}
+                      title="Đồng bộ cuộn 2 trang song song để so sánh hợp đồng, báo giá hoặc tài liệu"
+                    >
+                      <Link2 className="w-3 h-3" />
+                      <span>{syncScrollSplit ? 'Đang đồng bộ cuộn' : 'Đồng bộ cuộn'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={swapSplitPanes}
@@ -3658,6 +3862,13 @@ export default function App() {
                     onPinToDropShelf={handlePinTextToDropShelf}
                     onFormDraft={handleFormDraft}
                     onPageDigest={handlePageDigest}
+                    syncScrollEnabled={syncScrollSplit}
+                    onScrollRatio={(ratio) => handleSplitScrollEmit('right', ratio)}
+                    externalScrollRatio={
+                      splitScrollEvent && splitScrollEvent.source === 'left'
+                        ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
+                        : null
+                    }
                     activePartition={activeProfile.partition}
                     renderSettingsView={renderSettingsView}
                   />
@@ -3722,9 +3933,9 @@ export default function App() {
           />
         )}
 
-        {/* Right-Edge Mini-App Quick Sidebar (Zalo Web, Messenger, ChatGPT, Quick Translate, Notes) */}
+        {/* Right-Edge Mini-App Quick Sidebar (auto-hidden in Demo Mode) */}
         <MiniAppSidebar
-          visible={!focusMode && miniAppRailVisible}
+          visible={!focusMode && !demoMode && miniAppRailVisible}
           activeApp={activeMiniApp}
           workspaceId={workspaceId}
           partitionOverride={activeProfile.partition}
@@ -3732,6 +3943,7 @@ export default function App() {
           onOpenNotes={() => setSidePanel(sidePanel === 'notes' ? null : 'notes')}
           onOpenSnippets={() => setSnippetsOpen(true)}
           onOpenDropShelf={() => setDropShelfOpen(true)}
+          onOpenTempMail={() => setTempMailOpen(true)}
           onOpenInTab={(url) => {
             const nextTab = createInitialTab(workspaceId, false);
             setTabs((prev) => [...prev, nextTab]);
@@ -3829,6 +4041,36 @@ export default function App() {
                 <Moon className="w-3.5 h-3.5 text-emerald-500" />
                 {targetTab.isSleeping ? 'Đánh thức tab' : 'Ngủ đông tiết kiệm pin'}
               </button>
+              {/^https?:\/\//i.test(targetTab.url) && (
+                <div className="px-3 py-1.5 space-y-1.5 border-t border-slate-200 dark:border-slate-800 mt-1">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    <AlarmClock className="w-3 h-3" />
+                    Hẹn giờ đóng & mở lại (Snooze)
+                  </p>
+                  <div className="grid grid-cols-4 gap-1">
+                    {(
+                      [
+                        { id: '30m', label: '30p' },
+                        { id: '2h', label: '2g' },
+                        { id: 'tonight', label: '19h' },
+                        { id: 'tomorrow', label: 'Mai' },
+                      ] as Array<{ id: SnoozePresetId; label: string }>
+                    ).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          handleSnoozeTab(targetTab.id, p.id);
+                          setTabContextMenu(null);
+                        }}
+                        className="py-1 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-amber-500 hover:text-white transition-colors"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
               <button
                 type="button"
@@ -3989,6 +4231,13 @@ export default function App() {
         onPrintPage={handlePrintActivePage}
         onOpenDevTools={isElectronDesktop() ? handleOpenDevTools : undefined}
         onTriggerBossKey={() => setBossKeyOpen(true)}
+        demoMode={demoMode}
+        onToggleDemoMode={() => setDemoMode((v) => !v)}
+        onOpenTempMail={() => setTempMailOpen(true)}
+        onOpenTabPack={() => {
+          setIncomingTabPack(null);
+          setTabPackOpen(true);
+        }}
         windowLabel={windowLabel}
         onTriggerLock={handleTriggerLock}
       />
@@ -4023,11 +4272,22 @@ export default function App() {
         pageTitle={activeTab.title}
         autoRefresh={autoRefreshMap[activeTab.id]}
         formDrafts={formDrafts}
+        demoMode={demoMode}
+        snoozedTabs={snoozedTabs}
         onClose={() => setPageToolsOpen(false)}
         onSetAutoRefresh={handleSetAutoRefresh}
         onBurnCurrentSite={handleBurnCurrentSite}
         onOpenQr={(url) => setQuickQr({ value: url, title: activeTab.title || 'Mã QR trang hiện tại' })}
         onTriggerBossKey={() => setBossKeyOpen(true)}
+        onOpenTempMail={() => setTempMailOpen(true)}
+        onToggleDemoMode={() => setDemoMode((v) => !v)}
+        onOpenTabPack={() => {
+          setIncomingTabPack(null);
+          setTabPackOpen(true);
+        }}
+        onSnoozeCurrentTab={(preset) => handleSnoozeTab(activeTab.id, preset)}
+        onWakeSnoozedTab={handleWakeSnoozedTab}
+        onDeleteSnoozedTab={handleDeleteSnoozedTab}
         onPasteDraft={(text) => {
           handleInsertSnippetIntoPage(text);
           setPageToolsOpen(false);
@@ -4065,6 +4325,24 @@ export default function App() {
 
       {/* Boss Key Instant Neutral Decoy Screen (Alt+B) */}
       <BossKeyOverlay open={bossKeyOpen} onExit={() => setBossKeyOpen(false)} />
+
+      {/* 1-Click Disposable Temp Mail & Auto-OTP Catcher */}
+      <TempMailModal open={tempMailOpen} onClose={() => setTempMailOpen(false)} />
+
+      {/* Shareable Tab Pack (.imix Playbook & ?pack= URL) */}
+      <TabPackModal
+        open={tabPackOpen}
+        openTabs={workspaceTabs.map((t) => ({ id: t.id, title: t.title, url: t.url }))}
+        incomingPack={incomingTabPack}
+        onClose={() => {
+          setTabPackOpen(false);
+          setIncomingTabPack(null);
+        }}
+        onLaunchPack={handleLaunchTabPack}
+      />
+
+      {/* Demo & Screen-Share Privacy Curtain with Live Drawable Blur Masks (Alt+M) */}
+      <DemoPrivacyOverlay active={demoMode} onExit={() => setDemoMode(false)} />
 
       {/* Arc-Style Shift+Click / Right-Click Little Preview */}
       <LittlePreviewModal

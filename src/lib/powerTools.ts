@@ -553,3 +553,251 @@ export function playAlertChime() {
     // ignore autoplay restriction
   }
 }
+
+// ---------------------------------------------------------------------------
+// 6. Tab Snooze (Schedule Tabs to Reopen Later & Free RAM Now)
+// ---------------------------------------------------------------------------
+export interface SnoozedTabItem {
+  id: string;
+  title: string;
+  url: string;
+  faviconUrl?: string | null;
+  workspaceId: 'personal' | 'work' | 'research';
+  wakeAtMs: number;
+  createdAtMs: number;
+  note?: string;
+}
+
+const SNOOZED_TABS_KEY = 'imix_snoozed_tabs_v1';
+
+export function loadSnoozedTabs(): SnoozedTabItem[] {
+  try {
+    const raw = localStorage.getItem(SNOOZED_TABS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as SnoozedTabItem[];
+      if (Array.isArray(parsed)) {
+        return parsed.filter((t) => t && typeof t.url === 'string' && typeof t.wakeAtMs === 'number').slice(0, 50);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function saveSnoozedTabs(items: SnoozedTabItem[]) {
+  try {
+    localStorage.setItem(SNOOZED_TABS_KEY, JSON.stringify(items.slice(0, 50)));
+  } catch {
+    // ignore
+  }
+}
+
+export type SnoozePresetId = '30m' | '2h' | 'tonight' | 'tomorrow' | 'next_monday';
+
+export function computeSnoozeWakeTime(preset: SnoozePresetId): number {
+  const now = new Date();
+  if (preset === '30m') return now.getTime() + 30 * 60_000;
+  if (preset === '2h') return now.getTime() + 2 * 60 * 60_000;
+  if (preset === 'tonight') {
+    const d = new Date(now);
+    d.setHours(19, 0, 0, 0);
+    if (d.getTime() <= now.getTime() + 5 * 60_000) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+  if (preset === 'tomorrow') {
+    const d = new Date(now);
+    d.setDate(d.getDate() + 1);
+    d.setHours(9, 0, 0, 0);
+    return d.getTime();
+  }
+  // next_monday 09:00
+  const d = new Date(now);
+  const daysUntilMon = ((8 - d.getDay()) % 7) || 7;
+  d.setDate(d.getDate() + daysUntilMon);
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
+}
+
+export function formatSnoozeTime(ms: number): string {
+  const d = new Date(ms);
+  const now = new Date();
+  const timeStr = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const sameDay =
+    d.getDate() === now.getDate() &&
+    d.getMonth() === now.getMonth() &&
+    d.getFullYear() === now.getFullYear();
+  if (sameDay) return `Hôm nay, ${timeStr}`;
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  if (
+    d.getDate() === tomorrow.getDate() &&
+    d.getMonth() === tomorrow.getMonth() &&
+    d.getFullYear() === tomorrow.getFullYear()
+  ) {
+    return `Ngày mai, ${timeStr}`;
+  }
+  return `${d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })} · ${timeStr}`;
+}
+
+// ---------------------------------------------------------------------------
+// 7. Shareable Tab Packs (.imix Playbook File & ?pack= Share Link)
+// ---------------------------------------------------------------------------
+export interface TabPackLink {
+  title: string;
+  url: string;
+}
+
+export interface TabPackPayload {
+  name: string;
+  description?: string;
+  createdAtMs: number;
+  tabs: TabPackLink[];
+}
+
+function toBase64Url(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach((b) => {
+    bin += String.fromCharCode(b);
+  });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(b64: string): string {
+  const padded = b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+export function sanitizeTabPack(raw: unknown): TabPackPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as { name?: unknown; description?: unknown; createdAtMs?: unknown; tabs?: unknown; t?: unknown; n?: unknown };
+  const rawTabs = Array.isArray(obj.tabs) ? obj.tabs : Array.isArray(obj.t) ? obj.t : [];
+  const validTabs: TabPackLink[] = [];
+  for (const item of rawTabs.slice(0, 25)) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as { title?: unknown; url?: unknown; l?: unknown; u?: unknown };
+    const u = String(rec.url ?? rec.u ?? '').trim();
+    if (!/^https?:\/\//i.test(u)) continue;
+    try {
+      const parsed = new URL(u);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+      const title = String(rec.title ?? rec.l ?? parsed.hostname).trim().slice(0, 90) || parsed.hostname;
+      validTabs.push({ title, url: parsed.toString() });
+    } catch {
+      // skip malformed URL
+    }
+  }
+  if (validTabs.length === 0) return null;
+  return {
+    name: String(obj.name ?? obj.n ?? 'Gói Tab iMix').trim().slice(0, 70) || 'Gói Tab iMix',
+    description: typeof obj.description === 'string' ? obj.description.trim().slice(0, 180) : undefined,
+    createdAtMs: typeof obj.createdAtMs === 'number' ? obj.createdAtMs : Date.now(),
+    tabs: validTabs,
+  };
+}
+
+export function encodeTabPackShareUrl(pack: TabPackPayload, baseOrigin?: string): string {
+  const compact = {
+    n: pack.name.slice(0, 60),
+    t: pack.tabs.slice(0, 15).map((item) => ({
+      l: item.title.slice(0, 50),
+      u: item.url,
+    })),
+  };
+  const encoded = toBase64Url(JSON.stringify(compact));
+  const origin = baseOrigin || (typeof window !== 'undefined' ? window.location.origin : 'https://imix.asia');
+  return `${origin}/?pack=${encoded}`;
+}
+
+export function decodeTabPackInput(input: string): TabPackPayload | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  // 1. Check if raw JSON (.imix file content)
+  if (trimmed.startsWith('{')) {
+    try {
+      return sanitizeTabPack(JSON.parse(trimmed));
+    } catch {
+      return null;
+    }
+  }
+  // 2. Check if full URL containing ?pack=...
+  let token = trimmed;
+  try {
+    if (/^https?:\/\//i.test(trimmed)) {
+      const parsed = new URL(trimmed);
+      const p = parsed.searchParams.get('pack');
+      if (p) token = p;
+    } else if (trimmed.includes('pack=')) {
+      const match = trimmed.match(/[?&]pack=([A-Za-z0-9_-]+)/);
+      if (match) token = match[1];
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    const jsonStr = fromBase64Url(token);
+    return sanitizeTabPack(JSON.parse(jsonStr));
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Video Timestamp Notes (For YouTube / Online Lectures)
+// ---------------------------------------------------------------------------
+export interface VideoTimestampNote {
+  id: string;
+  videoId: string;
+  videoTitle: string;
+  seconds: number;
+  text: string;
+  createdAtMs: number;
+}
+
+const VIDEO_NOTES_KEY = 'imix_video_notes_v1';
+
+export function loadVideoNotes(): VideoTimestampNote[] {
+  try {
+    const raw = localStorage.getItem(VIDEO_NOTES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as VideoTimestampNote[];
+      if (Array.isArray(parsed)) return parsed.slice(0, 200);
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function saveVideoNotes(notes: VideoTimestampNote[]) {
+  try {
+    localStorage.setItem(VIDEO_NOTES_KEY, JSON.stringify(notes.slice(0, 200)));
+  } catch {
+    // ignore
+  }
+}
+
+export function formatTimestampSec(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}
+
+export function parseTimestampToSec(input: string): number {
+  const clean = input.trim();
+  if (!clean) return 0;
+  const parts = clean.split(':').map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+  if (parts.length === 1) return Math.floor(parts[0]);
+  if (parts.length === 2) return Math.floor(parts[0] * 60 + parts[1]);
+  if (parts.length === 3) return Math.floor(parts[0] * 3600 + parts[1] * 60 + parts[2]);
+  return 0;
+}
+

@@ -29,6 +29,9 @@ interface ElectronWebViewProps {
   onLittlePreview?: (url: string) => void;
   onFormDraft?: (draft: { url: string; pageTitle: string; fieldLabel: string; text: string }) => void;
   onPageDigest?: (tabId: string, digest: string) => void;
+  syncScrollEnabled?: boolean;
+  onScrollRatio?: (ratio: number) => void;
+  externalScrollRatio?: { ratio: number; seq: number } | null;
 }
 
 const DARK_WEB_CSS = `
@@ -322,6 +325,9 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
   onLittlePreview,
   onFormDraft,
   onPageDigest,
+  syncScrollEnabled = false,
+  onScrollRatio,
+  externalScrollRatio,
 }) => {
   const webviewRef = useRef<ElectronWebViewElement | null>(null);
   const darkCssKeyRef = useRef<string | null>(null);
@@ -332,6 +338,8 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
   const onLittlePreviewRef = useRef(onLittlePreview);
   const onFormDraftRef = useRef(onFormDraft);
   const onPageDigestRef = useRef(onPageDigest);
+  const onScrollRatioRef = useRef(onScrollRatio);
+  const syncScrollEnabledRef = useRef(syncScrollEnabled);
   const zoomPercentRef = useRef(zoomPercent);
   const adBlockLevelRef = useRef(adBlockLevel);
   const findInputRef = useRef<HTMLInputElement | null>(null);
@@ -347,8 +355,25 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
   onLittlePreviewRef.current = onLittlePreview;
   onFormDraftRef.current = onFormDraft;
   onPageDigestRef.current = onPageDigest;
+  onScrollRatioRef.current = onScrollRatio;
+  syncScrollEnabledRef.current = syncScrollEnabled;
   zoomPercentRef.current = zoomPercent;
   adBlockLevelRef.current = adBlockLevel;
+
+  // Apply external Sync-Scroll ratio to Chromium <webview> with loop prevention
+  useEffect(() => {
+    const wv = webviewRef.current;
+    if (!isReady || !wv || !syncScrollEnabled || !externalScrollRatio) return;
+    const safeRatio = Math.min(1, Math.max(0, externalScrollRatio.ratio));
+    wv.executeJavaScript(
+      `(function(){
+        window.__imixSuppressScrollUntil = Date.now() + 180;
+        var maxY = Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight);
+        window.scrollTo({ top: Math.round(maxY * ${safeRatio}), behavior: 'auto' });
+      })();`,
+      false
+    ).catch(() => {});
+  }, [isReady, syncScrollEnabled, externalScrollRatio]);
 
   // Sync programmatic navigation from Kairo's omnibox into the mounted <webview>
   useEffect(() => {
@@ -404,6 +429,19 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
                 ev.stopPropagation();
                 console.log('__KAIRO_LITTLE_PREVIEW__:' + el.href);
               }, true);
+            }
+            if (!window.__imixScrollSyncBound) {
+              window.__imixScrollSyncBound = true;
+              var lastEmit = 0;
+              window.addEventListener('scroll', function() {
+                var now = Date.now();
+                if (now < (window.__imixSuppressScrollUntil || 0) || now - lastEmit < 40) return;
+                lastEmit = now;
+                var maxY = Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight);
+                if (maxY <= 8) return;
+                var ratio = Math.min(1, Math.max(0, (window.scrollY || window.pageYOffset || 0) / maxY));
+                console.log('__IMIX_SCROLL_RATIO__:' + ratio.toFixed(4));
+              }, { passive: true });
             }
             if (!window.__kairoFormRecoveryBound) {
               window.__kairoFormRecoveryBound = true;
@@ -559,6 +597,12 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
       } else if (msg.startsWith('__KAIRO_PAGE_DIGEST__:')) {
         const digest = msg.slice('__KAIRO_PAGE_DIGEST__:'.length).trim();
         if (digest) onPageDigestRef.current?.(tabId, digest);
+      } else if (msg.startsWith('__IMIX_SCROLL_RATIO__:')) {
+        if (!syncScrollEnabledRef.current) return;
+        const ratio = Number(msg.slice('__IMIX_SCROLL_RATIO__:'.length));
+        if (Number.isFinite(ratio)) {
+          onScrollRatioRef.current?.(Math.min(1, Math.max(0, ratio)));
+        }
       }
     };
 

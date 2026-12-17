@@ -306,7 +306,7 @@ async function safeFetchHtml(initialUrl: string, httpsOnly: boolean, antiFingerp
         headers: {
           'User-Agent': antiFingerprint
             ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-            : 'ImixBrowser/2.0 (+https://imix.asia)',
+            : 'iMixBrowser/2.0 (+https://imix.asia)',
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
           'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
           'Accept-Encoding': 'gzip, deflate, br',
@@ -2016,7 +2016,7 @@ async function fetchRssFeed(
     const resp = await fetch(feed.url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; ImixNewsstand/2.0; +https://imix.asia)',
+        'User-Agent': 'Mozilla/5.0 (compatible; iMixNewsstand/2.0; +https://imix.asia)',
         Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
       },
     });
@@ -2509,7 +2509,7 @@ export function createApiApp() {
         title: musicTarget.query
           ? `${musicTarget.query} — ${musicTarget.portalName}`
           : `${musicTarget.portalName} — Nghe nhạc MP3 trực tuyến`,
-        description: `Nghe nhạc MP3 chất lượng cao, #zingchart thời gian thực và lời bài hát đồng bộ trên Imix Browser (imix.asia).`,
+        description: `Nghe nhạc MP3 chất lượng cao, #zingchart thời gian thực và lời bài hát đồng bộ trên iMix Browser (imix.asia).`,
         siteName: musicTarget.portalName,
         heroImage: tracks[0]?.thumbnail || null,
         faviconUrl: isNct
@@ -2559,7 +2559,7 @@ export function createApiApp() {
             title: `${chanData.channel.title} — YouTube`,
             description:
               chanData.channel.description ||
-              `${chanData.channel.subscribers} · Kênh YouTube trên Imix Cinema`,
+              `${chanData.channel.subscribers} · Kênh YouTube trên iMix Cinema`,
             siteName: 'YouTube',
             heroImage: chanData.channel.banner || chanData.channel.avatar || null,
             faviconUrl: chanData.channel.avatar || 'https://www.youtube.com/favicon.ico',
@@ -2660,11 +2660,11 @@ export function createApiApp() {
         title: searchQ
           ? `${searchQ} — ${portalLabel}`
           : isMusic
-          ? `${portalLabel} — Imix Music`
-          : 'YouTube — Imix Cinema',
+          ? `${portalLabel} — iMix Music`
+          : 'YouTube — iMix Cinema',
         description: isMusic
-          ? `Nghe nhạc trực tuyến, tìm bài hát và phát nền không quảng cáo ngay trong Imix Browser.`
-          : 'Xem và tìm kiếm YouTube ngay trong Imix Browser với chế độ bảo vệ quyền riêng tư.',
+          ? `Nghe nhạc trực tuyến, tìm bài hát và phát nền không quảng cáo ngay trong iMix Browser.`
+          : 'Xem và tìm kiếm YouTube ngay trong iMix Browser với chế độ bảo vệ quyền riêng tư.',
         siteName: portalLabel,
         heroImage: videos[0]?.thumbnail || null,
         faviconUrl: isMusic
@@ -2896,7 +2896,7 @@ export function createApiApp() {
             results.push({
               title,
               url: href,
-              snippet: snippet || 'Kết quả tìm kiếm không quảng cáo từ Imix Search.',
+              snippet: snippet || 'Kết quả tìm kiếm không quảng cáo từ iMix Search.',
               source: new URL(href).hostname.replace(/^www\./, ''),
             });
           }
@@ -3137,6 +3137,256 @@ export function createApiApp() {
     }
   });
 
+  // -------------------------------------------------------------------------
+  // Real Disposable Temp Mail & OTP Extractor Proxy (mail.tm / mail.gw / guerrillamail)
+  // -------------------------------------------------------------------------
+  const extractOtpFromEmail = (subject: string, body: string): string | null => {
+    const combined = `${subject}\n${body}`;
+    // Prioritize codes explicitly mentioned near verification / OTP keywords
+    const contextual =
+      combined.match(
+        /(?:otp|code|m[aã]\s*(?:x[aá]c\s*(?:nh[aậ]n|th[uự]c)|otp|pin|b[aả]o\s*m[aậ]t)?|verify|verification|confirm|security|passcode|token)[^0-9a-zA-Z]{0,24}\b([0-9]{4,8})\b/i
+      ) ||
+      combined.match(/\b([0-9]{6})\b/) ||
+      combined.match(/\b([0-9]{4,8})\b/);
+    return contextual ? contextual[1] : null;
+  };
+
+  const stripHtmlToText = (raw: string): string => {
+    if (!raw) return '';
+    try {
+      const $doc = cheerio.load(raw);
+      $doc('script, style, noscript').remove();
+      return $doc.text().replace(/\s+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
+    } catch {
+      return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 6000);
+    }
+  };
+
+  app.post('/api/tempmail/create', async (_req, res) => {
+    const mailApis = [
+      { provider: 'mailtm', base: 'https://api.mail.tm' },
+      { provider: 'mailgw', base: 'https://api.mail.gw' },
+    ];
+
+    const randHex = (len: number) =>
+      Array.from({ length: len }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+
+    for (const api of mailApis) {
+      try {
+        const domainResp = await fetch(`${api.base}/domains?page=1`, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(6500),
+        });
+        if (!domainResp.ok) continue;
+        const domainJson = (await domainResp.json()) as {
+          'hydra:member'?: Array<{ domain?: string; isActive?: boolean }>;
+        };
+        const activeDomain = (domainJson['hydra:member'] || []).find(
+          (d) => d.domain && d.isActive !== false
+        )?.domain;
+        if (!activeDomain) continue;
+
+        const address = `imix.${randHex(8)}@${activeDomain}`;
+        const password = `Ix!${randHex(14)}`;
+
+        const createResp = await fetch(`${api.base}/accounts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ address, password }),
+          signal: AbortSignal.timeout(6500),
+        });
+        if (!createResp.ok) continue;
+
+        const tokenResp = await fetch(`${api.base}/token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ address, password }),
+          signal: AbortSignal.timeout(6500),
+        });
+        if (!tokenResp.ok) continue;
+        const tokenJson = (await tokenResp.json()) as { token?: string };
+        if (!tokenJson.token) continue;
+
+        return res.json({
+          ok: true,
+          provider: api.provider,
+          address,
+          token: tokenJson.token,
+        });
+      } catch {
+        // Try next disposable mail provider
+      }
+    }
+
+    // Fallback provider: GuerrillaMail public JSON API
+    try {
+      const gmResp = await fetch(
+        'https://api.guerrillamail.com/ajax.php?f=get_email_address&lang=en',
+        {
+          headers: { Accept: 'application/json', 'User-Agent': 'iMixBrowser/2.0 (+https://imix.asia)' },
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (gmResp.ok) {
+        const gm = (await gmResp.json()) as { email_addr?: string; sid_token?: string };
+        if (gm.email_addr && gm.sid_token) {
+          return res.json({
+            ok: true,
+            provider: 'guerrilla',
+            address: gm.email_addr,
+            token: gm.sid_token,
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    return res.status(502).json({
+      ok: false,
+      error: 'Dịch vụ hộp thư tạm đang bận, vui lòng thử lại sau vài giây.',
+    });
+  });
+
+  app.post('/api/tempmail/inbox', async (req, res) => {
+    const body = (req.body || {}) as { provider?: string; token?: string };
+    const provider = typeof body.provider === 'string' ? body.provider : '';
+    const token = typeof body.token === 'string' ? body.token.trim() : '';
+
+    if (!token || token.length > 2048) {
+      return res.status(400).json({ ok: false, error: 'Thiếu phiên hộp thư tạm hợp lệ.', messages: [] });
+    }
+
+    try {
+      if (provider === 'mailtm' || provider === 'mailgw') {
+        const base = provider === 'mailgw' ? 'https://api.mail.gw' : 'https://api.mail.tm';
+        const listResp = await fetch(`${base}/messages?page=1`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!listResp.ok) {
+          return res.status(listResp.status).json({
+            ok: false,
+            error: 'Phiên hộp thư đã hết hạn, hãy tạo hộp thư mới.',
+            messages: [],
+          });
+        }
+        const listJson = (await listResp.json()) as {
+          'hydra:member'?: Array<{
+            id?: string;
+            from?: { address?: string; name?: string };
+            subject?: string;
+            intro?: string;
+            createdAt?: string;
+          }>;
+        };
+        const rawList = (listJson['hydra:member'] || []).slice(0, 15);
+        const enriched = await Promise.all(
+          rawList.map(async (msg) => {
+            let fullText = msg.intro || '';
+            if (msg.id) {
+              try {
+                const detailResp = await fetch(`${base}/messages/${encodeURIComponent(msg.id)}`, {
+                  headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+                  signal: AbortSignal.timeout(5000),
+                });
+                if (detailResp.ok) {
+                  const detail = (await detailResp.json()) as { text?: string; html?: string[] };
+                  if (typeof detail.text === 'string' && detail.text.trim()) {
+                    fullText = detail.text.trim().slice(0, 6000);
+                  } else if (Array.isArray(detail.html) && detail.html.length > 0) {
+                    fullText = stripHtmlToText(detail.html.join('\n'));
+                  }
+                }
+              } catch {
+                // fall back to intro
+              }
+            }
+            const subject = msg.subject || '(Không tiêu đề)';
+            return {
+              id: String(msg.id || Math.random()),
+              from: msg.from?.name
+                ? `${msg.from.name} <${msg.from.address || ''}>`
+                : msg.from?.address || 'Người gửi ẩn danh',
+              subject,
+              preview: (msg.intro || fullText).slice(0, 140),
+              text: fullText,
+              otp: extractOtpFromEmail(subject, fullText),
+              receivedAtMs: msg.createdAt ? Date.parse(msg.createdAt) || Date.now() : Date.now(),
+            };
+          })
+        );
+        return res.json({ ok: true, messages: enriched });
+      }
+
+      if (provider === 'guerrilla') {
+        const gmResp = await fetch(
+          `https://api.guerrillamail.com/ajax.php?f=get_email_list&offset=0&sid_token=${encodeURIComponent(token)}`,
+          {
+            headers: { Accept: 'application/json', 'User-Agent': 'iMixBrowser/2.0 (+https://imix.asia)' },
+            signal: AbortSignal.timeout(7000),
+          }
+        );
+        if (!gmResp.ok) {
+          return res.status(502).json({ ok: false, error: 'Không thể kiểm tra hộp thư.', messages: [] });
+        }
+        const gmJson = (await gmResp.json()) as {
+          list?: Array<{
+            mail_id?: string;
+            mail_from?: string;
+            mail_subject?: string;
+            mail_excerpt?: string;
+            mail_timestamp?: string;
+          }>;
+        };
+        const rawList = (gmJson.list || []).slice(0, 15);
+        const enriched = await Promise.all(
+          rawList.map(async (m) => {
+            let fullText = m.mail_excerpt || '';
+            if (m.mail_id) {
+              try {
+                const detailResp = await fetch(
+                  `https://api.guerrillamail.com/ajax.php?f=fetch_email&email_id=${encodeURIComponent(
+                    m.mail_id
+                  )}&sid_token=${encodeURIComponent(token)}`,
+                  {
+                    headers: { Accept: 'application/json', 'User-Agent': 'iMixBrowser/2.0 (+https://imix.asia)' },
+                    signal: AbortSignal.timeout(5000),
+                  }
+                );
+                if (detailResp.ok) {
+                  const detail = (await detailResp.json()) as { mail_body?: string };
+                  if (detail.mail_body) fullText = stripHtmlToText(detail.mail_body);
+                }
+              } catch {
+                // fallback to excerpt
+              }
+            }
+            const subject = m.mail_subject || '(Không tiêu đề)';
+            return {
+              id: String(m.mail_id || Math.random()),
+              from: m.mail_from || 'Người gửi ẩn danh',
+              subject,
+              preview: (m.mail_excerpt || fullText).slice(0, 140),
+              text: fullText,
+              otp: extractOtpFromEmail(subject, fullText),
+              receivedAtMs: m.mail_timestamp ? Number(m.mail_timestamp) * 1000 : Date.now(),
+            };
+          })
+        );
+        return res.json({ ok: true, messages: enriched });
+      }
+
+      return res.status(400).json({ ok: false, error: 'Nhà cung cấp hộp thư không hợp lệ.', messages: [] });
+    } catch {
+      return res.status(502).json({ ok: false, error: 'Không thể kết nối máy chủ hộp thư tạm.', messages: [] });
+    }
+  });
+
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found' });
   });
@@ -3217,7 +3467,7 @@ export class ErrorOverlay extends HTMLElement {}
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Imix Browser Engine (imix.asia) running on http://0.0.0.0:${PORT}`);
+    console.log(`iMix Browser Engine (imix.asia) running on http://0.0.0.0:${PORT}`);
   });
 }
 

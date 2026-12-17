@@ -339,7 +339,7 @@ export const SnippetsVaultModal: React.FC<SnippetsVaultModalProps> = ({
               {clipboardHistory.length > 0 && (
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] text-slate-500">
-                    Tự động lưu những đoạn bạn sao chép trong Imix
+                    Tự động lưu những đoạn bạn sao chép trong iMix
                   </span>
                   <button
                     type="button"

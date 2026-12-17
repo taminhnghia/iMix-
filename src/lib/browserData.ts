@@ -6,7 +6,7 @@ import {
   WorkspaceId,
 } from '../types/browser';
 
-export const BRAND_NAME = 'Imix';
+export const BRAND_NAME = 'iMix';
 
 export const DEFAULT_SETTINGS: BrowserSettings = {
   theme: 'light',
@@ -326,7 +326,7 @@ export function detectDeviceInfo(): { deviceName: string; platform: string } {
   else if (/Android/i.test(ua)) platform = 'Android';
 
   return {
-    deviceName: `Imix trên ${platform}`,
+    deviceName: `iMix trên ${platform}`,
     platform,
   };
 }

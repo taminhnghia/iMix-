@@ -345,7 +345,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
           </div>
         </div>
 
-        {/* Center Focal Anchor: Live Clock + Imix Brand + Omnibox */}
+        {/* Center Focal Anchor: Live Clock + iMix Brand + Omnibox */}
         <div className="w-full max-w-2xl mx-auto space-y-7 my-auto">
           <div className="text-center space-y-2">
             <div className="inline-flex items-center justify-center gap-2.5">
@@ -582,7 +582,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             </div>
           )}
 
-          {/* Imix Daily Newsstand (Ad-Free Aggregated News Feed) */}
+          {/* iMix Daily Newsstand (Ad-Free Aggregated News Feed) */}
           <div className="space-y-3 pt-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div

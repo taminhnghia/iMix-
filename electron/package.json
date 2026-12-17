@@ -1,7 +1,7 @@
 {
   "name": "imix-browser-desktop",
   "version": "2.0.0",
-  "description": "Imix Browser Desktop Edition (imix.asia) — Trình duyệt nhân Chromium hỗ trợ 100% website (Facebook, Shopee, Gmail, YouTube, Zing MP3).",
+  "description": "iMix Browser Desktop Edition (imix.asia) — Trình duyệt nhân Chromium hỗ trợ 100% website (Facebook, Shopee, Gmail, YouTube, Zing MP3).",
   "main": "main.cjs",
   "private": true,
   "scripts": {
@@ -21,7 +21,7 @@
   },
   "build": {
     "appId": "asia.imix.browser",
-    "productName": "Imix Browser",
+    "productName": "iMix Browser",
     "publish": {
       "provider": "github",
       "owner": "taminhnghia",
@@ -40,7 +40,7 @@
     ],
     "win": {
       "icon": "icon.ico",
-      "artifactName": "Imix-Browser-Setup-${version}.exe",
+      "artifactName": "iMix-Browser-Setup-${version}.exe",
       "target": [
         {
           "target": "nsis",
@@ -54,7 +54,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "Imix Browser",
+      "shortcutName": "iMix Browser",
       "installerIcon": "icon.ico",
       "uninstallerIcon": "icon.ico",
       "installerHeaderIcon": "icon.ico",
@@ -63,7 +63,7 @@
     "mac": {
       "icon": "icon.png",
       "identity": null,
-      "artifactName": "Imix-Browser-${version}-${arch}.dmg",
+      "artifactName": "iMix-Browser-${version}-${arch}.dmg",
       "category": "public.app-category.productivity",
       "target": [
         {
@@ -74,7 +74,7 @@
     },
     "linux": {
       "icon": "icon.png",
-      "artifactName": "Imix-Browser-${version}.AppImage",
+      "artifactName": "iMix-Browser-${version}.AppImage",
       "target": ["AppImage"],
       "category": "Network"
     }
