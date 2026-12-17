@@ -29,12 +29,22 @@ export default defineConfig(() => {
           id: '/',
           name: 'iMix Browser',
           short_name: 'iMix',
-          description: 'iMix Browser (imix.asia) — Trình duyệt web thế hệ mới siêu tốc, riêng tư, nghe nhạc MP3, đọc sạch không quảng cáo và đồng bộ đa thiết bị.',
-          theme_color: '#F8FAFC',
+          description: 'iMix Browser (imix.asia) — Trình duyệt web thế hệ mới siêu tốc, riêng tư, Email OTP, Demo Mode, nghe nhạc MP3 và đồng bộ đa thiết bị.',
+          theme_color: '#2563EB',
           background_color: '#F8FAFC',
           display: 'standalone',
+          orientation: 'any',
+          categories: ['productivity', 'utilities'],
           start_url: '/',
           scope: '/',
+          shortcuts: [
+            {
+              name: 'Tab mới iMix',
+              short_name: 'Tab mới',
+              url: '/?newtab=1',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',

@@ -26,6 +26,6 @@ npm run build
 
 # Vào thư mục electron/ và xuất bộ cài
 cd electron
-npm run build:win   # Xuất file cài đặt iMix-Browser-Setup-2.0.0.exe trong electron/release/
-npm run build:mac   # Xuất file cài đặt iMix-Browser-2.0.0-arm64.dmg trong electron/release/
+npm run build:win   # Xuất file cài đặt iMix-Browser-Setup-2.1.0.exe trong electron/release/
+npm run build:mac   # Xuất file cài đặt iMix-Browser-2.1.0-arm64.dmg trong electron/release/
 ```

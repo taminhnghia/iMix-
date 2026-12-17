@@ -1,0 +1,30 @@
+{
+  "name": "imix-browser-mobile",
+  "version": "2.1.0",
+  "description": "iMix Browser Mobile Edition (imix.asia) — Native Android (.apk) & iOS (.ipa) wrapper via Capacitor 6.",
+  "private": true,
+  "scripts": {
+    "prepare:dist": "node prepare-dist.cjs",
+    "sync": "npm run prepare:dist && cap sync",
+    "android:add": "cap add android",
+    "android:sync": "npm run prepare:dist && cap sync android",
+    "android:assets": "capacitor-assets generate --android --iconBackgroundColor '#2563EB' --splashBackgroundColor '#F8FAFC'",
+    "android:open": "cap open android",
+    "ios:add": "cap add ios",
+    "ios:sync": "npm run prepare:dist && cap sync ios",
+    "ios:assets": "capacitor-assets generate --ios --iconBackgroundColor '#2563EB' --splashBackgroundColor '#F8FAFC'",
+    "ios:open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/ios": "^6.2.0",
+    "@capacitor/splash-screen": "^6.0.3",
+    "@capacitor/status-bar": "^6.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.2.0"
+  }
+}

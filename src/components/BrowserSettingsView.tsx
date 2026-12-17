@@ -440,7 +440,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
         if (res.status === 'available' || res.status === 'release-available') {
           notify(`Có phiên bản mới ${res.version || ''} sẵn sàng cập nhật!`);
         } else {
-          notify(`iMix Desktop đang ở bản mới nhất (${res.version || '2.0.0'}).`);
+          notify(`iMix Desktop đang ở bản mới nhất (${res.version || '2.1.0'}).`);
         }
       } else {
         notify('Bạn đang dùng bản Web trực tuyến mới nhất của iMix Browser (imix.asia).');
@@ -1391,12 +1391,12 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                       <ImixLogo className="w-11 h-11 shadow-md" />
                       <div className="space-y-0.5">
                         <p className="text-sm font-semibold">
-                          iMix Browser v2.0 {desktop ? 'Desktop Edition' : 'Web Edition'}
+                          iMix Browser v2.1.0 {desktop ? 'Desktop Edition' : 'Web & PWA Edition'}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                           {desktop
                             ? `imix.asia · Chromium ${desktop.chromeVersion || 'Latest'} · Electron ${desktop.electronVersion || ''}`
-                            : 'imix.asia · Bản Web trực tuyến (tự động đồng bộ mới nhất)'}
+                            : 'imix.asia · Bản Production trực tuyến (tự động đồng bộ mới nhất)'}
                         </p>
                       </div>
                     </div>
@@ -1422,6 +1422,56 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                         </button>
                       )}
                     </div>
+                  </div>
+                </section>
+
+                {/* Multi-Platform Installer Packages v2.1.0 */}
+                <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">Bộ cài đặt Đa Nền Tảng (v2.1.0)</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Hỗ trợ đóng gói tự động qua GitHub Actions hoặc chạy 1 chạm trên máy cá nhân cho cả máy tính & điện thoại.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    {[
+                      {
+                        os: 'Windows (.exe)',
+                        artifact: 'iMix-Browser-Setup-2.1.0.exe',
+                        hint: 'electron/build-windows.bat · Nhân Chromium đầy đủ',
+                      },
+                      {
+                        os: 'macOS (.dmg)',
+                        artifact: 'iMix-Browser-2.1.0-arm64.dmg',
+                        hint: 'electron/build-macos.command · Apple Silicon & Intel',
+                      },
+                      {
+                        os: 'Android (.apk & PWA)',
+                        artifact: 'iMix-Browser-v2.1.0-Android.apk',
+                        hint: 'mobile/build-android.bat · Hoặc cài PWA 1 chạm trên Chrome',
+                      },
+                      {
+                        os: 'iOS / iPad (.ipa & Safari)',
+                        artifact: 'iMix-Browser-v2.1.0-iOS-unsigned.ipa',
+                        hint: 'mobile/build-ios.command · Hoặc Safari → Thêm vào MH chính',
+                      },
+                    ].map((pkg) => (
+                      <div
+                        key={pkg.os}
+                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-white">{pkg.os}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 text-[10px] font-mono">
+                            v2.1.0
+                          </span>
+                        </div>
+                        <p className="font-mono text-[11px] text-sky-600 dark:text-sky-400 truncate">
+                          {pkg.artifact}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{pkg.hint}</p>
+                      </div>
+                    ))}
                   </div>
                 </section>
               </div>
@@ -1831,6 +1881,18 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                       {
                         name: 'Kho Clipboard & Mẫu văn bản nhanh',
                         desc: 'Gõ Alt+V để dán ngay mẫu tin nhắn, MST, STK ngân hàng vào mọi web.',
+                      },
+                      {
+                        name: 'Email Ẩn Danh 1 Chạm & Tự bắt OTP',
+                        desc: 'Tạo hộp thư tạm thời chống spam và tự động tách mã OTP xác thực.',
+                      },
+                      {
+                        name: 'Demo Mode (Alt+M) & Đồng bộ cuộn Split View',
+                        desc: 'Ẩn thanh dấu trang, che tên tab phụ, vẽ ô che mờ và cuộn song song 2 trang.',
+                      },
+                      {
+                        name: 'Tab Snooze & Gói Tab Chia Sẻ (.imix)',
+                        desc: 'Hẹn giờ tự mở lại tab tiết kiệm RAM và chia sẻ bộ tài liệu qua 1 link.',
                       },
                     ].map((mod) => (
                       <div

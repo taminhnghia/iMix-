@@ -11,7 +11,7 @@ import * as cheerio from 'cheerio';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const MAX_REDIRECTS = 5;
 const MAX_BODY_BYTES = 2_000_000;
 const FETCH_TIMEOUT_MS = 8500;
@@ -3387,6 +3387,16 @@ export function createApiApp() {
     }
   });
 
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      ok: true,
+      app: 'iMix Browser',
+      domain: 'imix.asia',
+      version: '2.1.0',
+      timestamp: Date.now(),
+    });
+  });
+
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found' });
   });
@@ -3460,8 +3470,22 @@ export class ErrorOverlay extends HTMLElement {}
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        maxAge: '7d',
+        setHeaders: (res, filePath) => {
+          if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

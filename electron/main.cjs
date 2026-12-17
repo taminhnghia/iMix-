@@ -573,7 +573,7 @@ function fetchLatestGitHubRelease() {
       GITHUB_RELEASES_API,
       {
         headers: {
-          'User-Agent': 'Kairo-Browser-Updater',
+          'User-Agent': 'iMix-Browser-Updater',
           Accept: 'application/vnd.github+json',
         },
       },
