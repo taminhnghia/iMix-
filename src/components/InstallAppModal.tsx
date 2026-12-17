@@ -21,6 +21,13 @@ import { ImixLogo, IMIX_WEBSITE_URL } from './ImixLogo';
 type PlatformTab = 'android' | 'ios' | 'windows' | 'macos';
 
 const APP_VERSION = '2.1.0';
+const GITHUB_DOWNLOAD_BASE = 'https://github.com/taminhnghia/Imix/releases/latest/download';
+const DOWNLOAD_URLS = {
+  windows: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-Setup-${APP_VERSION}.exe`,
+  macArm: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-${APP_VERSION}-arm64.dmg`,
+  macIntel: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-${APP_VERSION}-x64.dmg`,
+  androidApk: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-v${APP_VERSION}-Android.apk`,
+};
 
 export const InstallAppButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -79,7 +86,7 @@ export const InstallAppButton: React.FC = () => {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Cài đặt ứng dụng iMix cho Android, iOS, Windows & macOS"
+        title="Tải iMix Browser cho Windows, macOS, Android & iOS"
         className="p-1.5 rounded-full text-sky-600 dark:text-sky-400 hover:bg-sky-500/10 transition-colors shrink-0"
       >
         <MonitorDown className="w-4 h-4" />
@@ -101,14 +108,14 @@ export const InstallAppButton: React.FC = () => {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2 className="font-display text-base font-bold text-slate-900 dark:text-white truncate">
-                      Cài đặt iMix Browser
+                      Tải iMix Browser
                     </h2>
                     <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 text-[10px] font-mono font-semibold shrink-0">
                       v{APP_VERSION}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                    imix.asia — Android (.apk / PWA), iOS (.ipa / Safari), Windows (.exe) & macOS (.dmg)
+                    imix.asia — Windows (.exe), macOS (.dmg), Android (.apk) & iOS
                   </p>
                 </div>
               </div>
@@ -122,11 +129,11 @@ export const InstallAppButton: React.FC = () => {
               </button>
             </div>
 
-            {/* Direct 1-Click PWA Install Banner (when Chromium / Android Chrome supports beforeinstallprompt) */}
+            {/* Direct 1-Click PWA Install Banner */}
             {isInstallable && (
               <div className="px-5 py-3 bg-blue-50 dark:bg-blue-950/35 border-b border-blue-200/70 dark:border-blue-900/60 flex items-center justify-between gap-3 shrink-0">
                 <span className="text-xs font-medium text-blue-900 dark:text-blue-200">
-                  Cài nhanh ứng dụng iMix (PWA Standalone) 1 chạm ngay trên thiết bị này
+                  Cài nhanh ứng dụng iMix 1 chạm ngay trên thiết bị này
                 </span>
                 <button
                   type="button"
@@ -145,30 +152,6 @@ export const InstallAppButton: React.FC = () => {
             {/* 4-Platform Tabs */}
             <div className="px-5 pt-4 shrink-0">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => setTab('android')}
-                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors whitespace-nowrap ${
-                    tab === 'android'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <TabletSmartphone className="w-3.5 h-3.5 text-emerald-500" />
-                  Android (.apk)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab('ios')}
-                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors whitespace-nowrap ${
-                    tab === 'ios'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Smartphone className="w-3.5 h-3.5 text-sky-500" />
-                  iOS / iPad
-                </button>
                 <button
                   type="button"
                   onClick={() => setTab('windows')}
@@ -193,35 +176,128 @@ export const InstallAppButton: React.FC = () => {
                   <Laptop className="w-3.5 h-3.5 text-violet-500" />
                   macOS (.dmg)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('android')}
+                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors whitespace-nowrap ${
+                    tab === 'android'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <TabletSmartphone className="w-3.5 h-3.5 text-emerald-500" />
+                  Android (.apk)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('ios')}
+                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors whitespace-nowrap ${
+                    tab === 'ios'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-sky-500" />
+                  iOS / iPad
+                </button>
               </div>
             </div>
 
             {/* Tab Content */}
             <div className="p-5 overflow-y-auto space-y-4 text-xs leading-relaxed">
+              {tab === 'windows' && (
+                <div className="space-y-4">
+                  <p className="text-slate-600 dark:text-slate-300">
+                    Phiên bản <strong>Windows 10 / 11 (64-bit)</strong> chạy nhân Chromium đầy đủ, mở mượt 100% Facebook, Shopee, Gmail, YouTube, ngân hàng và tự động tạo biểu tượng iMix trên màn hình Desktop & thanh Taskbar.
+                  </p>
+                  <ol className="space-y-1.5 text-slate-700 dark:text-slate-200 list-decimal pl-4">
+                    <li>Nhấn nút bên dưới để tải file <code className="font-mono text-blue-600 dark:text-sky-400">iMix-Browser-Setup-{APP_VERSION}.exe</code>.</li>
+                    <li>Mở file vừa tải về và bấm Cài đặt để hoàn tất trong vài giây.</li>
+                    <li>Đăng nhập Google để đồng bộ dấu trang, ghi chú và kho mật khẩu mã hóa.</li>
+                  </ol>
+                  <a
+                    href={DOWNLOAD_URLS.windows}
+                    download
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Tải iMix cho Windows (.exe)</span>
+                  </a>
+                </div>
+              )}
+
+              {tab === 'macos' && (
+                <div className="space-y-4">
+                  <p className="text-slate-600 dark:text-slate-300">
+                    Phiên bản <strong>macOS 12+ (.dmg)</strong> hỗ trợ đầy đủ cả máy Mac <strong>Apple Silicon (M1–M4)</strong> và <strong>Intel</strong>, tích hợp biểu tượng chuẩn macOS trên thanh Dock.
+                  </p>
+                  <ol className="space-y-1.5 text-slate-700 dark:text-slate-200 list-decimal pl-4">
+                    <li>Chọn đúng bộ cài theo dòng chip máy Mac của bạn bên dưới.</li>
+                    <li>Mở file <code className="font-mono">.dmg</code> và kéo biểu tượng iMix Browser vào thư mục Applications.</li>
+                    <li>Khởi chạy từ Launchpad hoặc ghim trực tiếp lên thanh Dock.</li>
+                  </ol>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <a
+                      href={DOWNLOAD_URLS.macArm}
+                      download
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Tải Mac Apple Silicon (.dmg)</span>
+                    </a>
+                    <a
+                      href={DOWNLOAD_URLS.macIntel}
+                      download
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Bản Mac chip Intel (.dmg)</span>
+                    </a>
+                  </div>
+                </div>
+              )}
+
               {tab === 'android' && (
                 <div className="space-y-3.5">
                   <div className="flex flex-col sm:flex-row items-start gap-4">
                     <div className="flex-1 space-y-2.5">
                       <p className="text-slate-600 dark:text-slate-300">
-                        Hỗ trợ cài nhanh chuẩn <strong>Android App (PWA 1 chạm)</strong> hoặc đóng gói file cài đặt gốc{' '}
+                        Tải trực tiếp file cài đặt Android{' '}
                         <code className="font-mono text-emerald-600 dark:text-emerald-400">
                           iMix-Browser-v{APP_VERSION}-Android.apk
-                        </code>:
+                        </code>{' '}
+                        hoặc quét mã QR để cài nhanh 1 chạm trên Chrome:
                       </p>
-                      <div className="space-y-1.5">
-                        <div className="font-semibold text-slate-900 dark:text-white">
-                          Cách 1 — Cài ngay trên điện thoại Android (0 MB rác)
-                        </div>
-                        <ol className="space-y-1 text-slate-700 dark:text-slate-200 list-decimal pl-4">
-                          <li>
-                            Quét mã QR bên cạnh hoặc mở <strong>imix.asia</strong> bằng Chrome / Edge trên Android
-                            {isAndroid ? ' (bạn đang dùng Android!)' : ''}.
-                          </li>
-                          <li>
-                            Bấm nút <strong>Cài đặt ngay</strong> (hoặc Menu <strong>⋮</strong> →{' '}
-                            <strong>Cài đặt ứng dụng / Thêm vào MH chính</strong>).
-                          </li>
-                        </ol>
+                      <ol className="space-y-1 text-slate-700 dark:text-slate-200 list-decimal pl-4">
+                        <li>
+                          Quét mã QR bên cạnh hoặc mở <strong>imix.asia</strong> trên điện thoại Android
+                          {isAndroid ? ' (bạn đang dùng Android!)' : ''}.
+                        </li>
+                        <li>
+                          Chọn <strong>Cài đặt ứng dụng</strong> trên Chrome hoặc tải file APK trực tiếp bên dưới.
+                        </li>
+                      </ol>
+                      <div className="pt-1 flex flex-wrap items-center gap-2">
+                        <a
+                          href={DOWNLOAD_URLS.androidApk}
+                          download
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Tải Android (.apk)</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => copyText('android-url', installUrl)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          {copiedId === 'android-url' ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedId === 'android-url' ? 'Đã chép link' : 'Chép link cài đặt'}</span>
+                        </button>
                       </div>
                     </div>
 
@@ -235,37 +311,6 @@ export const InstallAppButton: React.FC = () => {
                       </div>
                     )}
                   </div>
-
-                  <div className="rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        Cách 2 — Xuất file cài đặt gốc .APK (Capacitor 6 / GitHub Actions)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyText(
-                            'android-cmd',
-                            'npm install --legacy-peer-deps && npm run build && cd mobile && npm install --legacy-peer-deps && npm run prepare:dist && npx cap add android && npx cap sync android && cd android && ./gradlew assembleDebug'
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-                      >
-                        {copiedId === 'android-cmd' ? (
-                          <Check className="w-3 h-3 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                        {copiedId === 'android-cmd' ? 'Đã chép' : 'Chép lệnh'}
-                      </button>
-                    </div>
-                    <p className="text-slate-600 dark:text-slate-400">
-                      Chạy workflow <strong>Build iMix Browser Installers</strong> trên GitHub Actions (chọn{' '}
-                      <code className="font-mono">android</code> hoặc <code className="font-mono">all</code>) để tải trực tiếp file{' '}
-                      <code className="font-mono">iMix-Browser-v{APP_VERSION}-Android.apk</code>, hoặc nhấp đúp{' '}
-                      <code className="font-mono">mobile/build-android.bat</code> trên máy Windows.
-                    </p>
-                  </div>
                 </div>
               )}
 
@@ -274,28 +319,34 @@ export const InstallAppButton: React.FC = () => {
                   <div className="flex flex-col sm:flex-row items-start gap-4">
                     <div className="flex-1 space-y-2.5">
                       <p className="text-slate-600 dark:text-slate-300">
-                        Tối ưu chuẩn <strong>iOS App (Safari Standalone toàn màn hình)</strong> không cần App Store, kèm bộ nguồn Xcode /{' '}
-                        <code className="font-mono text-sky-600 dark:text-sky-400">
-                          iMix-Browser-v{APP_VERSION}-iOS.ipa
-                        </code>:
+                        Chạy mượt toàn màn hình như ứng dụng gốc trên <strong>iPhone & iPad</strong> mà không cần qua App Store:
                       </p>
-                      <div className="space-y-1.5">
-                        <div className="font-semibold text-slate-900 dark:text-white">
-                          Cách 1 — Cài trực tiếp trên iPhone / iPad (Khuyên dùng)
-                        </div>
-                        <ol className="space-y-1.5 text-slate-700 dark:text-slate-200 list-decimal pl-4">
-                          <li>
-                            Quét mã QR hoặc mở <strong>imix.asia</strong> bằng <strong>Safari</strong>
-                            {isIOS ? ' (bạn đang ở đúng trên thiết bị iOS!)' : ''}.
-                          </li>
-                          <li>
-                            Chạm biểu tượng <strong>Chia sẻ</strong>{' '}
-                            <Share className="inline w-3.5 h-3.5 text-blue-500 -mt-0.5" /> ở thanh dưới cùng Safari.
-                          </li>
-                          <li>
-                            Chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong> → bấm <strong>Thêm</strong>.
-                          </li>
-                        </ol>
+                      <ol className="space-y-1.5 text-slate-700 dark:text-slate-200 list-decimal pl-4">
+                        <li>
+                          Quét mã QR hoặc mở <strong>imix.asia</strong> bằng trình duyệt <strong>Safari</strong>
+                          {isIOS ? ' (bạn đang ở đúng trên thiết bị iOS!)' : ''}.
+                        </li>
+                        <li>
+                          Chạm biểu tượng <strong>Chia sẻ</strong>{' '}
+                          <Share className="inline w-3.5 h-3.5 text-blue-500 -mt-0.5" /> ở thanh dưới cùng Safari.
+                        </li>
+                        <li>
+                          Chọn <strong>Thêm vào Màn hình chính</strong> → bấm <strong>Thêm</strong>.
+                        </li>
+                      </ol>
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => copyText('ios-url', installUrl)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          {copiedId === 'ios-url' ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedId === 'ios-url' ? 'Đã chép link' : 'Chép link mở trên Safari'}</span>
+                        </button>
                       </div>
                     </div>
 
@@ -309,122 +360,6 @@ export const InstallAppButton: React.FC = () => {
                       </div>
                     )}
                   </div>
-
-                  <div className="rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        Cách 2 — Đóng gói file .IPA (Xcode / AltStore / TestFlight)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('ios-url', installUrl)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-                      >
-                        {copiedId === 'ios-url' ? (
-                          <Check className="w-3 h-3 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                        {copiedId === 'ios-url' ? 'Đã chép link' : 'Chép link Safari'}
-                      </button>
-                    </div>
-                    <p className="text-slate-600 dark:text-slate-400">
-                      Chạy workflow <strong>Build iMix Browser Installers</strong> (chọn <code className="font-mono">ios</code>) trên GitHub Actions để tải{' '}
-                      <code className="font-mono">iMix-Browser-v{APP_VERSION}-iOS-unsigned.ipa</code> (cài qua AltStore / Sideloadly), hoặc chạy{' '}
-                      <code className="font-mono">mobile/build-ios.command</code> trên máy Mac để mở trực tiếp trong Xcode.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {tab === 'windows' && (
-                <div className="space-y-3">
-                  <p className="text-slate-600 dark:text-slate-300">
-                    Bản <strong>Windows (.exe) v{APP_VERSION}</strong> chạy nhân Chromium thật (mở trực tiếp 100% Facebook, Shopee, Gmail, Zing MP3, ngân hàng + đủ 6 tiện ích Pro mới). Có 2 cách xuất file{' '}
-                    <code className="font-mono text-blue-600 dark:text-blue-400">
-                      iMix-Browser-Setup-{APP_VERSION}.exe
-                    </code>:
-                  </p>
-                  <div className="space-y-1.5">
-                    <div className="font-semibold text-slate-900 dark:text-white">
-                      Cách 1 — Nhấp đúp 1 chạm trên Windows
-                    </div>
-                    <p className="text-slate-600 dark:text-slate-400">
-                      Tải mã nguồn dự án về máy Windows (cần Node.js 20+), mở thư mục{' '}
-                      <code className="font-mono text-slate-800 dark:text-slate-200">electron/</code> và nhấp đúp file{' '}
-                      <code className="font-mono text-slate-800 dark:text-slate-200">build-windows.bat</code>. File cài đặt{' '}
-                      <code className="font-mono">.exe</code> sẽ tự xuất trong <code className="font-mono">electron/release/</code>.
-                    </p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        Cách 2 — Tự đóng gói trên đám mây (GitHub Actions)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyText(
-                            'win-cmd',
-                            'npm install --legacy-peer-deps && npm run build && cd electron && npm install --legacy-peer-deps && npm run build:win'
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800"
-                      >
-                        {copiedId === 'win-cmd' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                        {copiedId === 'win-cmd' ? 'Đã chép' : 'Chép lệnh'}
-                      </button>
-                    </div>
-                    <p className="text-slate-600 dark:text-slate-400">
-                      Đẩy dự án lên GitHub → vào tab <strong>Actions</strong> → chạy workflow{' '}
-                      <strong>Build iMix Browser Installers (Win · Mac · Android · iOS)</strong> để tải đồng thời cả 4 bộ cài{' '}
-                      <code className="font-mono">.exe</code>, <code className="font-mono">.dmg</code>,{' '}
-                      <code className="font-mono">.apk</code> và <code className="font-mono">.ipa</code>.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {tab === 'macos' && (
-                <div className="space-y-3">
-                  <p className="text-slate-600 dark:text-slate-300">
-                    Bản <strong>macOS (.dmg) v{APP_VERSION}</strong> hỗ trợ cả <strong>Apple Silicon (M1/M2/M3/M4)</strong> và{' '}
-                    <strong>Intel</strong> với nhân Chromium đầy đủ:
-                  </p>
-                  <div className="space-y-1.5">
-                    <div className="font-semibold text-slate-900 dark:text-white">
-                      Cách 1 — Nhấp đúp 1 chạm trên Mac
-                    </div>
-                    <p className="text-slate-600 dark:text-slate-400">
-                      Tải mã nguồn về máy Mac, chạy{' '}
-                      <code className="font-mono text-slate-800 dark:text-slate-200">electron/build-macos.command</code> (hoặc chạy lệnh bên dưới) để xuất file{' '}
-                      <code className="font-mono">iMix-Browser-{APP_VERSION}-arm64.dmg</code> trong{' '}
-                      <code className="font-mono">electron/release/</code>.
-                    </p>
-                  </div>
-                  <div className="relative">
-                    <pre className="p-3 rounded-xl bg-slate-900 text-slate-100 font-mono text-[11px] overflow-x-auto">
-{`npm install --legacy-peer-deps && npm run build
-cd electron && npm install --legacy-peer-deps && npm run build:mac`}
-                    </pre>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyText(
-                          'mac-cmd',
-                          'npm install --legacy-peer-deps && npm run build && cd electron && npm install --legacy-peer-deps && npm run build:mac'
-                        )
-                      }
-                      className="absolute top-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 text-[11px]"
-                    >
-                      {copiedId === 'mac-cmd' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                      {copiedId === 'mac-cmd' ? 'Đã chép' : 'Chép'}
-                    </button>
-                  </div>
-                  <p className="text-slate-500 dark:text-slate-400">
-                    Hoặc đẩy lên GitHub và chạy workflow <strong>Build iMix Browser Installers</strong> để GitHub tự build file{' '}
-                    <code className="font-mono">.dmg</code> trên máy Mac đám mây miễn phí.
-                  </p>
                 </div>
               )}
             </div>

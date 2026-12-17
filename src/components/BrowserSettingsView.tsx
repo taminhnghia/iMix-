@@ -1428,9 +1428,9 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                 {/* Multi-Platform Installer Packages v2.1.0 */}
                 <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                   <div>
-                    <h3 className="text-sm font-semibold">Bộ cài đặt Đa Nền Tảng (v2.1.0)</h3>
+                    <h3 className="text-sm font-semibold">Tải bộ cài đặt iMix Browser (v2.1.0)</h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Hỗ trợ đóng gói tự động qua GitHub Actions hoặc chạy 1 chạm trên máy cá nhân cho cả máy tính & điện thoại.
+                      Tải trực tiếp phiên bản mới nhất cho máy tính và điện thoại của bạn.
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -1438,27 +1438,34 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                       {
                         os: 'Windows (.exe)',
                         artifact: 'iMix-Browser-Setup-2.1.0.exe',
-                        hint: 'electron/build-windows.bat · Nhân Chromium đầy đủ',
+                        hint: 'Windows 10 / 11 (64-bit) · Tạo sẵn Shortcut & Taskbar',
+                        href: 'https://github.com/taminhnghia/Imix/releases/latest/download/iMix-Browser-Setup-2.1.0.exe',
                       },
                       {
                         os: 'macOS (.dmg)',
                         artifact: 'iMix-Browser-2.1.0-arm64.dmg',
-                        hint: 'electron/build-macos.command · Apple Silicon & Intel',
+                        hint: 'macOS 12+ · Apple Silicon (M1–M4) & Intel',
+                        href: 'https://github.com/taminhnghia/Imix/releases/latest/download/iMix-Browser-2.1.0-arm64.dmg',
                       },
                       {
-                        os: 'Android (.apk & PWA)',
+                        os: 'Android (.apk)',
                         artifact: 'iMix-Browser-v2.1.0-Android.apk',
-                        hint: 'mobile/build-android.bat · Hoặc cài PWA 1 chạm trên Chrome',
+                        hint: 'Tải file APK hoặc cài 1 chạm trên Chrome',
+                        href: 'https://github.com/taminhnghia/Imix/releases/latest/download/iMix-Browser-v2.1.0-Android.apk',
                       },
                       {
-                        os: 'iOS / iPad (.ipa & Safari)',
-                        artifact: 'iMix-Browser-v2.1.0-iOS-unsigned.ipa',
-                        hint: 'mobile/build-ios.command · Hoặc Safari → Thêm vào MH chính',
+                        os: 'iOS / iPad (Safari)',
+                        artifact: 'imix.asia',
+                        hint: 'Mở Safari → Chia sẻ → Thêm vào Màn hình chính',
+                        href: 'https://imix.asia',
                       },
                     ].map((pkg) => (
-                      <div
+                      <a
                         key={pkg.os}
-                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-1"
+                        href={pkg.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 hover:border-blue-400 dark:hover:border-sky-500 transition-colors space-y-1 block"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-900 dark:text-white">{pkg.os}</span>
@@ -1470,7 +1477,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                           {pkg.artifact}
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">{pkg.hint}</p>
-                      </div>
+                      </a>
                     ))}
                   </div>
                 </section>

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -20,7 +20,7 @@ const KAIRO_LIVE_URL = (
   process.env.KAIRO_LIVE_URL ||
   'https://imix.asia'
 ).replace(/\/+$/, '');
-const GITHUB_RELEASES_API = 'https://api.github.com/repos/taminhnghia/Kairo-V1/releases/latest';
+const GITHUB_RELEASES_API = 'https://api.github.com/repos/taminhnghia/Imix/releases/latest';
 const KAIRO_OFFLINE_PORT = 45921;
 const ROOT_DIR = path.resolve(__dirname, '..');
 
@@ -34,6 +34,120 @@ const WORKSPACE_PARTITIONS = [
 
 if (process.platform === 'win32') {
   app.setAppUserModelId('asia.imix.browser');
+}
+
+let appTray = null;
+
+function resolveAppIconPath(fileName) {
+  const candidates = [];
+  if (app.isPackaged && process.resourcesPath) {
+    candidates.push(path.join(process.resourcesPath, 'app.asar.unpacked', fileName));
+    candidates.push(path.join(process.resourcesPath, fileName));
+  }
+  candidates.push(path.join(__dirname, fileName));
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function loadAppNativeIcon(preferIco = process.platform === 'win32') {
+  const primary = preferIco ? resolveAppIconPath('icon.ico') : resolveAppIconPath('icon.png');
+  const fallback = resolveAppIconPath('icon.png') || resolveAppIconPath('icon.ico');
+  const chosen = primary || fallback;
+  if (!chosen) return undefined;
+  try {
+    const img = nativeImage.createFromPath(chosen);
+    return img.isEmpty() ? chosen : img;
+  } catch {
+    return chosen;
+  }
+}
+
+function setupDesktopShellIcons(startUrl) {
+  // 1. macOS Dock Icon & Quick Dock Menu
+  if (process.platform === 'darwin' && app.dock) {
+    try {
+      const dockPath = resolveAppIconPath('icon.png');
+      if (dockPath) {
+        const dockImg = nativeImage.createFromPath(dockPath);
+        if (!dockImg.isEmpty()) app.dock.setIcon(dockImg);
+      }
+      app.dock.setMenu(
+        Menu.buildFromTemplate([
+          {
+            label: 'Cửa sổ iMix mới',
+            click: () => createMainWindow(startUrl),
+          },
+        ])
+      );
+    } catch {
+      // ignore dock errors
+    }
+  }
+
+  // 2. Windows Taskbar Jump List (Right-click iMix icon on Taskbar)
+  if (process.platform === 'win32' && typeof app.setUserTasks === 'function') {
+    try {
+      app.setUserTasks([
+        {
+          program: process.execPath,
+          arguments: '--new-window',
+          iconPath: process.execPath,
+          iconIndex: 0,
+          title: 'Cửa sổ mới',
+          description: 'Mở một cửa sổ iMix Browser mới',
+        },
+      ]);
+    } catch {
+      // ignore Jump List errors
+    }
+  }
+
+  // 3. Taskbar Notification Area / Menu Bar Quick Tray Icon
+  if (!appTray) {
+    try {
+      const trayPath =
+        process.platform === 'win32'
+          ? resolveAppIconPath('icon.ico') || resolveAppIconPath('icon.png')
+          : resolveAppIconPath('icon.png');
+      if (trayPath) {
+        let trayImg = nativeImage.createFromPath(trayPath);
+        if (!trayImg.isEmpty()) {
+          trayImg = trayImg.resize({
+            width: process.platform === 'darwin' ? 18 : 20,
+            height: process.platform === 'darwin' ? 18 : 20,
+          });
+          appTray = new Tray(trayImg);
+          appTray.setToolTip('iMix Browser');
+          const focusOrCreate = () => {
+            const existing = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
+            if (existing) {
+              if (existing.isMinimized()) existing.restore();
+              existing.show();
+              existing.focus();
+            } else {
+              createMainWindow(lastResolvedStartUrl || startUrl);
+            }
+          };
+          appTray.on('click', focusOrCreate);
+          appTray.setContextMenu(
+            Menu.buildFromTemplate([
+              { label: 'Mở iMix Browser', click: focusOrCreate },
+              {
+                label: 'Cửa sổ mới',
+                click: () => createMainWindow(lastResolvedStartUrl || startUrl),
+              },
+              { type: 'separator' },
+              { label: 'Thoát iMix Browser', click: () => app.quit() },
+            ])
+          );
+        }
+      }
+    } catch {
+      // ignore tray errors on headless systems
+    }
+  }
 }
 
 // Prevent Google BotGuard from flagging Electron as automation-controlled
@@ -592,7 +706,7 @@ function fetchLatestGitHubRelease() {
             const data = JSON.parse(body);
             resolve({
               version: String(data.tag_name || '').replace(/^v/i, ''),
-              releaseUrl: data.html_url || 'https://github.com/taminhnghia/Kairo-V1/releases',
+              releaseUrl: data.html_url || 'https://github.com/taminhnghia/Imix/releases/latest',
             });
           } catch {
             resolve(null);
@@ -812,10 +926,7 @@ function isAllowedHostShellUrl(rawUrl) {
 }
 
 function createMainWindow(startUrl, options = {}) {
-  const winIconPath = path.join(__dirname, 'icon.ico');
-  const pngIconPath = path.join(__dirname, 'icon.png');
-  const iconPath =
-    process.platform === 'win32' && fs.existsSync(winIconPath) ? winIconPath : pngIconPath;
+  const appIcon = loadAppNativeIcon(process.platform === 'win32');
 
   const isMac = process.platform === 'darwin';
   const win = new BrowserWindow({
@@ -825,7 +936,7 @@ function createMainWindow(startUrl, options = {}) {
     minHeight: 620,
     show: false,
     title: options.label ? `[${options.label}] — iMix Browser` : 'iMix Browser',
-    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    icon: appIcon,
     backgroundColor: '#0B1120',
     // Frameless Chrome/Arc-style unified titlebar!
     frame: isMac,
@@ -840,6 +951,14 @@ function createMainWindow(startUrl, options = {}) {
       spellcheck: true,
     },
   });
+
+  if (process.platform !== 'darwin' && appIcon && typeof win.setIcon === 'function') {
+    try {
+      win.setIcon(appIcon);
+    } catch {
+      // ignore
+    }
+  }
 
   if (!mainWindow || mainWindow.isDestroyed()) {
     mainWindow = win;
@@ -1535,10 +1654,7 @@ ipcMain.handle('kairo:google-signin', async (_event, payload) => {
   await clearStaleGoogleRejectionCookies(ses);
 
   return new Promise((resolve) => {
-    const winIconPath = path.join(__dirname, 'icon.ico');
-    const pngIconPath = path.join(__dirname, 'icon.png');
-    const iconPath =
-      process.platform === 'win32' && fs.existsSync(winIconPath) ? winIconPath : pngIconPath;
+    const authIcon = loadAppNativeIcon(process.platform === 'win32');
 
     const authWin = new BrowserWindow({
       width: 540,
@@ -1546,7 +1662,7 @@ ipcMain.handle('kairo:google-signin', async (_event, payload) => {
       parent: mainWindow || undefined,
       modal: false,
       title: 'Đăng nhập Google — iMix Browser',
-      icon: fs.existsSync(iconPath) ? iconPath : undefined,
+      icon: authIcon,
       autoHideMenuBar: true,
       backgroundColor: '#FFFFFF',
       webPreferences: {
@@ -1627,6 +1743,7 @@ app.whenReady().then(async () => {
   setupAutoUpdater();
   const startUrl = await resolveStartUrl();
   lastResolvedStartUrl = startUrl;
+  setupDesktopShellIcons(startUrl);
   createMainWindow(startUrl);
 
   if (app.isPackaged) {
@@ -1640,6 +1757,33 @@ app.whenReady().then(async () => {
       createMainWindow(startUrl);
     }
   });
+});
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, commandLine) => {
+    if (commandLine.includes('--new-window') && lastResolvedStartUrl) {
+      createMainWindow(lastResolvedStartUrl);
+      return;
+    }
+    const existing = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
+    if (existing) {
+      if (existing.isMinimized()) existing.restore();
+      existing.show();
+      existing.focus();
+    } else if (lastResolvedStartUrl) {
+      createMainWindow(lastResolvedStartUrl);
+    }
+  });
+}
+
+app.on('before-quit', () => {
+  if (appTray) {
+    appTray.destroy();
+    appTray = null;
+  }
 });
 
 app.on('window-all-closed', () => {

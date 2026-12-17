@@ -25,7 +25,7 @@
     "publish": {
       "provider": "github",
       "owner": "taminhnghia",
-      "repo": "Kairo-V1"
+      "repo": "Imix"
     },
     "directories": {
       "output": "release"
@@ -35,8 +35,14 @@
       "preload.cjs",
       "icon.png",
       "icon.ico",
+      "icon.icns",
       "package.json",
       "dist/**/*"
+    ],
+    "asarUnpack": [
+      "icon.png",
+      "icon.ico",
+      "icon.icns"
     ],
     "win": {
       "icon": "icon.ico",
@@ -58,10 +64,11 @@
       "installerIcon": "icon.ico",
       "uninstallerIcon": "icon.ico",
       "installerHeaderIcon": "icon.ico",
+      "include": "build/installer.nsh",
       "runAfterFinish": true
     },
     "mac": {
-      "icon": "icon.png",
+      "icon": "icon.icns",
       "identity": null,
       "artifactName": "iMix-Browser-${version}-${arch}.dmg",
       "category": "public.app-category.productivity",
@@ -69,6 +76,26 @@
         {
           "target": "dmg",
           "arch": ["arm64", "x64"]
+        }
+      ]
+    },
+    "dmg": {
+      "icon": "icon.icns",
+      "iconSize": 100,
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 145,
+          "y": 190
+        },
+        {
+          "x": 395,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
         }
       ]
     },
