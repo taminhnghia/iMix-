@@ -406,7 +406,11 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   }
 
   // 2. New Tab Page
-  if (tab.url === 'kairo://newtab' || tab.url === 'veloce://newtab') {
+  if (
+    tab.url === 'imix://newtab' ||
+    tab.url === 'kairo://newtab' ||
+    tab.url === 'veloce://newtab'
+  ) {
     return (
       <NewTabPage
         isIncognito={tab.isIncognito}
@@ -427,8 +431,8 @@ export const WebViewport: React.FC<WebViewportProps> = ({
     );
   }
 
-  // 2a. Full Chrome-Style Browser Settings Page (kairo://settings)
-  if (tab.url === 'kairo://settings' && renderSettingsView) {
+  // 2a. Full Chrome-Style Browser Settings Page (imix://settings)
+  if ((tab.url === 'imix://settings' || tab.url === 'kairo://settings') && renderSettingsView) {
     return <>{renderSettingsView()}</>;
   }
 
@@ -506,7 +510,7 @@ export const WebViewport: React.FC<WebViewportProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onNavigate(tab.id, 'kairo://newtab')}
+              onClick={() => onNavigate(tab.id, 'imix://newtab')}
               className="px-4 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
             >
               Về trang chủ
@@ -517,9 +521,11 @@ export const WebViewport: React.FC<WebViewportProps> = ({
     );
   }
 
-  // 5. Ad-Free Kairo Search Results View
+  // 5. Ad-Free Imix Search Results View
   if (
-    (tab.url.startsWith('kairo://search?q=') || tab.url.startsWith('veloce://search?q=')) &&
+    (tab.url.startsWith('imix://search?q=') ||
+      tab.url.startsWith('kairo://search?q=') ||
+      tab.url.startsWith('veloce://search?q=')) &&
     tab.searchResults
   ) {
     return (

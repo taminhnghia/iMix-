@@ -107,7 +107,7 @@ export const MediaDownloaderPopover: React.FC<MediaDownloaderPopoverProps> = ({
     // Web mode safe anchor download trigger
     const a = document.createElement('a');
     a.href = url;
-    a.download = title.replace(/[^a-z0-9._-]+/gi, '_').slice(0, 60) || 'kairo-media';
+    a.download = title.replace(/[^a-z0-9._-]+/gi, '_').slice(0, 60) || 'imix-media';
     a.rel = 'noopener noreferrer';
     a.target = '_blank';
     document.body.appendChild(a);
@@ -384,7 +384,7 @@ export const MediaDownloaderPopover: React.FC<MediaDownloaderPopoverProps> = ({
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
                   {isDesktop
-                    ? 'Hãy bấm phát video/nhạc trên trang — Kairo sẽ tự động bắt luồng MP4, MP3, M3U8 ngay tại đây.'
+                    ? 'Hãy bấm phát video/nhạc trên trang — Imix sẽ tự động bắt luồng MP4, MP3, M3U8 ngay tại đây.'
                     : 'Dán link video trực tiếp (.mp4, .mp3, YouTube hoặc bài báo có video) vào ô trên để quét.'}
                 </p>
               </div>

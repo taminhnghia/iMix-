@@ -6,7 +6,7 @@ import {
   WorkspaceId,
 } from '../types/browser';
 
-export const BRAND_NAME = 'Kairo';
+export const BRAND_NAME = 'Imix';
 
 export const DEFAULT_SETTINGS: BrowserSettings = {
   theme: 'light',
@@ -245,13 +245,22 @@ export function normalizeOmniboxInput(rawInput: string): {
   query?: string;
 } {
   const input = rawInput.trim();
-  if (!input || input === 'kairo://newtab' || input === 'veloce://newtab') {
-    return { type: 'newtab', target: 'kairo://newtab' };
+  if (
+    !input ||
+    input === 'imix://newtab' ||
+    input === 'kairo://newtab' ||
+    input === 'veloce://newtab'
+  ) {
+    return { type: 'newtab', target: 'imix://newtab' };
   }
 
-  if (input.startsWith('kairo://search?q=') || input.startsWith('veloce://search?q=')) {
-    const q = decodeURIComponent(input.replace(/^(kairo|veloce):\/\/search\?q=/, ''));
-    return { type: 'search', target: `kairo://search?q=${encodeURIComponent(q)}`, query: q };
+  if (
+    input.startsWith('imix://search?q=') ||
+    input.startsWith('kairo://search?q=') ||
+    input.startsWith('veloce://search?q=')
+  ) {
+    const q = decodeURIComponent(input.replace(/^(imix|kairo|veloce):\/\/search\?q=/, ''));
+    return { type: 'search', target: `imix://search?q=${encodeURIComponent(q)}`, query: q };
   }
 
   if (/^https?:\/\//i.test(input)) {
@@ -265,7 +274,7 @@ export function normalizeOmniboxInput(rawInput: string): {
 
   return {
     type: 'search',
-    target: `kairo://search?q=${encodeURIComponent(input)}`,
+    target: `imix://search?q=${encodeURIComponent(input)}`,
     query: input,
   };
 }
@@ -317,7 +326,7 @@ export function detectDeviceInfo(): { deviceName: string; platform: string } {
   else if (/Android/i.test(ua)) platform = 'Android';
 
   return {
-    deviceName: `Kairo trên ${platform}`,
+    deviceName: `Imix trên ${platform}`,
     platform,
   };
 }

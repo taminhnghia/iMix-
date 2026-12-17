@@ -85,7 +85,7 @@ export const DownloadTray: React.FC<DownloadTrayProps> = ({
               Chưa có tệp tải xuống nào
             </p>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Mọi tài liệu, ảnh hoặc file bạn tải từ website trên Kairo Desktop sẽ hiển thị tiến trình tại đây.
+              Mọi tài liệu, ảnh hoặc file bạn tải từ website trên Imix Desktop sẽ hiển thị tiến trình tại đây.
             </p>
           </div>
         ) : (

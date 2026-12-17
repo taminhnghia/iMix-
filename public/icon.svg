@@ -1,11 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0F172A" />
-      <stop offset="100%" stop-color="#1E3A8A" />
+    <linearGradient id="imix-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#071129" />
+      <stop offset="100%" stop-color="#050816" />
+    </linearGradient>
+    <linearGradient id="imix-cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38F9FF" />
+      <stop offset="55%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+    <linearGradient id="imix-ribbon" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="50%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#4F46E5" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)" />
-  <path d="M156 124h58v106l102-106h74L274 246l124 142h-76L214 264v124h-58V124z" fill="#FFFFFF" />
-  <circle cx="372" cy="144" r="22" fill="#38BDF8" />
+  <rect width="512" height="512" rx="112" fill="url(#imix-bg)" />
+  <path d="M134 128h68v256h-52V170h-16v-42z" fill="url(#imix-cyan)" />
+  <path d="M196 128h36l150 256h-54L196 164v-36z" fill="url(#imix-cyan)" opacity="0.9" />
+  <path d="M332 128h56L234 384h-96l28-38h44L332 128z" fill="url(#imix-ribbon)" />
+  <circle cx="282" cy="256" r="18" fill="#67E8F9" />
+  <circle cx="282" cy="256" r="9" fill="#FFFFFF" />
 </svg>

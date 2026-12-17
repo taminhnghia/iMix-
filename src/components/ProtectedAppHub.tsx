@@ -274,10 +274,10 @@ export const ProtectedAppHub: React.FC<ProtectedAppHubProps> = ({
           <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed pt-4 border-t border-slate-200/80 dark:border-slate-800">
             {isBotWall
               ? `${profile.name} kích hoạt tường lửa chống truy cập trung gian nên không cho tải nội dung qua máy chủ proxy. Hãy mở trực tiếp trong tab trình duyệt gốc để sử dụng đầy đủ tính năng.`
-              : `Các nền tảng yêu cầu đăng nhập bảo mật cao như ${profile.name} gửi chính sách X-Frame-Options / CSP để trình duyệt (Chrome, Safari, Edge) chặn nhúng trong khung web khác, nhằm bảo vệ mật khẩu và cookie đăng nhập của bạn. Kairo không bao giờ chặn hoặc trung chuyển phiên đăng nhập của bạn — hãy mở nhanh trực tiếp bằng các lối tắt bên dưới.`}
+              : `Các nền tảng yêu cầu đăng nhập bảo mật cao như ${profile.name} gửi chính sách X-Frame-Options / CSP để trình duyệt (Chrome, Safari, Edge) chặn nhúng trong khung web khác, nhằm bảo vệ mật khẩu và cookie đăng nhập của bạn. Imix không bao giờ chặn hoặc trung chuyển phiên đăng nhập của bạn — hãy mở nhanh trực tiếp bằng các lối tắt bên dưới.`}
           </p>
 
-          {/* Direct Search inside Platform or Kairo */}
+          {/* Direct Search inside Platform or Imix */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -312,7 +312,7 @@ export const ProtectedAppHub: React.FC<ProtectedAppHubProps> = ({
                 type="submit"
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
               >
-                Tìm trong Kairo
+                Tìm trong Imix
               </button>
               {page.readerBlocks.length > 0 && (
                 <button
@@ -327,18 +327,18 @@ export const ProtectedAppHub: React.FC<ProtectedAppHubProps> = ({
             </div>
           </form>
 
-          {/* Kairo Desktop Edition Toggle */}
+          {/* Imix Desktop Edition Toggle */}
           <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <Monitor className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              Muốn mở trực tiếp {profile.name} ngay trong khung Kairo? Dùng bản Desktop (Electron + Chromium) có sẵn trong dự án.
+              Muốn mở trực tiếp {profile.name} ngay trong khung Imix? Dùng bản Desktop (Electron + Chromium) tại imix.asia.
             </span>
             <button
               type="button"
               onClick={() => setShowDesktopGuide((v) => !v)}
               className="font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
             >
-              {showDesktopGuide ? 'Ẩn hướng dẫn Desktop' : 'Xem cách chạy Kairo Desktop'}
+              {showDesktopGuide ? 'Ẩn hướng dẫn Desktop' : 'Xem cách chạy Imix Desktop'}
             </button>
           </div>
 
@@ -346,7 +346,7 @@ export const ProtectedAppHub: React.FC<ProtectedAppHubProps> = ({
             <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900 dark:text-white">
-                  Chạy Kairo Browser Desktop trên Windows / macOS (3 lệnh)
+                  Chạy Imix Browser Desktop trên Windows / macOS (3 lệnh)
                 </span>
                 <button
                   type="button"

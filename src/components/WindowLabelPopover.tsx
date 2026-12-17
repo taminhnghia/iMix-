@@ -205,7 +205,7 @@ export const WindowLabelPopover: React.FC<WindowLabelPopoverProps> = ({
             >
               <span className="flex items-center gap-2">
                 <AppWindow className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                Mở thêm cửa sổ Kairo mới
+                Mở thêm cửa sổ Imix mới
               </span>
               <Plus className="w-3.5 h-3.5 text-slate-400" />
             </button>

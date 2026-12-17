@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { isElectronDesktop } from '../lib/desktopBridge';
+import { ImixLogo } from './ImixLogo';
 
 type PlatformTab = 'ios' | 'windows' | 'macos';
 
@@ -43,7 +44,7 @@ export const InstallAppButton: React.FC = () => {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Cài đặt ứng dụng Kairo cho Windows, macOS & iOS"
+        title="Cài đặt ứng dụng Imix cho Windows, macOS & iOS"
         className="p-1.5 rounded-full text-sky-600 dark:text-sky-400 hover:bg-sky-500/10 transition-colors shrink-0"
       >
         <MonitorDown className="w-4 h-4" />
@@ -60,13 +61,16 @@ export const InstallAppButton: React.FC = () => {
           >
             {/* Header */}
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                  Cài đặt Kairo Browser
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Chọn nền tảng của bạn — iOS (iPhone/iPad), Windows (.exe) hoặc macOS (.dmg)
-                </p>
+              <div className="flex items-center gap-3">
+                <ImixLogo className="w-9 h-9 shadow-sm" />
+                <div>
+                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    Cài đặt Imix Browser
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    imix.asia — iOS (iPhone/iPad), Windows (.exe) hoặc macOS (.dmg)
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -144,11 +148,11 @@ export const InstallAppButton: React.FC = () => {
               {tab === 'ios' && (
                 <div className="space-y-3">
                   <p className="text-slate-600 dark:text-slate-300">
-                    Kairo Browser đã được tối ưu chuẩn <strong>iOS App (PWA Standalone)</strong> với biểu tượng màn hình chính sắc nét, chạy toàn màn hình không cần App Store hay Xcode:
+                    Imix Browser đã được tối ưu chuẩn <strong>iOS App (PWA Standalone)</strong> với biểu tượng màn hình chính sắc nét, chạy toàn màn hình không cần App Store hay Xcode:
                   </p>
                   <ol className="space-y-2 text-slate-700 dark:text-slate-200 list-decimal pl-4">
                     <li>
-                      Mở liên kết Kairo Browser bằng <strong>Safari</strong> trên iPhone hoặc iPad{isIOS ? ' (bạn đang ở đúng trên thiết bị iOS!)' : ''}.
+                      Mở liên kết Imix Browser (<strong>imix.asia</strong>) bằng <strong>Safari</strong> trên iPhone hoặc iPad{isIOS ? ' (bạn đang ở đúng trên thiết bị iOS!)' : ''}.
                     </li>
                     <li>
                       Chạm biểu tượng <strong>Chia sẻ</strong>{' '}
@@ -181,7 +185,7 @@ export const InstallAppButton: React.FC = () => {
               {tab === 'windows' && (
                 <div className="space-y-3">
                   <p className="text-slate-600 dark:text-slate-300">
-                    Bản <strong>Windows (.exe)</strong> chạy nhân Chromium thật (mở trực tiếp 100% Facebook, Shopee, Gmail, Zing MP3, ngân hàng). Có 2 cách xuất file <code className="font-mono">Kairo-Browser-Setup-1.0.0.exe</code>:
+                    Bản <strong>Windows (.exe)</strong> chạy nhân Chromium thật (mở trực tiếp 100% Facebook, Shopee, Gmail, Zing MP3, ngân hàng). Có 2 cách xuất file <code className="font-mono">Imix-Browser-Setup-2.0.0.exe</code>:
                   </p>
                   <div className="space-y-2">
                     <div className="font-semibold text-slate-900 dark:text-white">
@@ -208,7 +212,7 @@ export const InstallAppButton: React.FC = () => {
                       </button>
                     </div>
                     <p className="text-slate-600 dark:text-slate-400">
-                      Đẩy dự án lên GitHub → vào tab <strong>Actions</strong> → chạy workflow <strong>Build Kairo Browser Installers</strong> để tải trực tiếp file <code className="font-mono">.exe</code> và <code className="font-mono">.dmg</code> mà không cần cài gì trên máy.
+                      Đẩy dự án lên GitHub → vào tab <strong>Actions</strong> → chạy workflow <strong>Build Imix Browser Installers</strong> để tải trực tiếp file <code className="font-mono">.exe</code> và <code className="font-mono">.dmg</code> mà không cần cài gì trên máy.
                     </p>
                   </div>
                 </div>
@@ -224,7 +228,7 @@ export const InstallAppButton: React.FC = () => {
                       Cách 1 — Nhấp đúp 1 chạm trên Mac
                     </div>
                     <p className="text-slate-600 dark:text-slate-400">
-                      Tải mã nguồn về máy Mac, chạy <code className="font-mono text-slate-800 dark:text-slate-200">electron/build-macos.command</code> (hoặc chạy lệnh bên dưới) để xuất file cài đặt <code className="font-mono">Kairo-Browser-1.0.0-arm64.dmg</code> trong <code className="font-mono">electron/release/</code>.
+                      Tải mã nguồn về máy Mac, chạy <code className="font-mono text-slate-800 dark:text-slate-200">electron/build-macos.command</code> (hoặc chạy lệnh bên dưới) để xuất file cài đặt <code className="font-mono">Imix-Browser-2.0.0-arm64.dmg</code> trong <code className="font-mono">electron/release/</code>.
                     </p>
                   </div>
                   <div className="relative">
@@ -244,7 +248,7 @@ cd electron && npm install && npm run build:mac`}
                     </button>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400">
-                    Hoặc đẩy lên GitHub và chạy workflow <strong>Build Kairo Browser Installers</strong> để GitHub tự build file <code className="font-mono">.dmg</code> trên máy Mac đám mây miễn phí.
+                    Hoặc đẩy lên GitHub và chạy workflow <strong>Build Imix Browser Installers</strong> để GitHub tự build file <code className="font-mono">.dmg</code> trên máy Mac đám mây miễn phí.
                   </p>
                 </div>
               )}

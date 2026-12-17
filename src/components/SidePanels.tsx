@@ -1386,6 +1386,7 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
                             </span>
                           </div>
                           {dev.lastActiveTabUrl &&
+                            dev.lastActiveTabUrl !== 'imix://newtab' &&
                             dev.lastActiveTabUrl !== 'kairo://newtab' &&
                             dev.lastActiveTabUrl !== 'veloce://newtab' && (
                               <button

@@ -306,7 +306,7 @@ async function safeFetchHtml(initialUrl: string, httpsOnly: boolean, antiFingerp
         headers: {
           'User-Agent': antiFingerprint
             ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-            : 'KairoBrowser/2.6 (+https://kairo.browser)',
+            : 'ImixBrowser/2.0 (+https://imix.asia)',
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
           'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
           'Accept-Encoding': 'gzip, deflate, br',
@@ -2016,7 +2016,7 @@ async function fetchRssFeed(
     const resp = await fetch(feed.url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; KairoNewsstand/1.0)',
+        'User-Agent': 'Mozilla/5.0 (compatible; ImixNewsstand/2.0; +https://imix.asia)',
         Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
       },
     });
@@ -2509,7 +2509,7 @@ export function createApiApp() {
         title: musicTarget.query
           ? `${musicTarget.query} — ${musicTarget.portalName}`
           : `${musicTarget.portalName} — Nghe nhạc MP3 trực tuyến`,
-        description: `Nghe nhạc MP3 chất lượng cao, #zingchart thời gian thực và lời bài hát đồng bộ trên Kairo Browser.`,
+        description: `Nghe nhạc MP3 chất lượng cao, #zingchart thời gian thực và lời bài hát đồng bộ trên Imix Browser (imix.asia).`,
         siteName: musicTarget.portalName,
         heroImage: tracks[0]?.thumbnail || null,
         faviconUrl: isNct
@@ -2559,7 +2559,7 @@ export function createApiApp() {
             title: `${chanData.channel.title} — YouTube`,
             description:
               chanData.channel.description ||
-              `${chanData.channel.subscribers} · Kênh YouTube trên Kairo Cinema`,
+              `${chanData.channel.subscribers} · Kênh YouTube trên Imix Cinema`,
             siteName: 'YouTube',
             heroImage: chanData.channel.banner || chanData.channel.avatar || null,
             faviconUrl: chanData.channel.avatar || 'https://www.youtube.com/favicon.ico',
@@ -2660,11 +2660,11 @@ export function createApiApp() {
         title: searchQ
           ? `${searchQ} — ${portalLabel}`
           : isMusic
-          ? `${portalLabel} — Kairo Music`
-          : 'YouTube — Kairo Cinema',
+          ? `${portalLabel} — Imix Music`
+          : 'YouTube — Imix Cinema',
         description: isMusic
-          ? `Nghe nhạc trực tuyến, tìm bài hát và phát nền không quảng cáo ngay trong Kairo Browser.`
-          : 'Xem và tìm kiếm YouTube ngay trong Kairo Browser với chế độ bảo vệ quyền riêng tư.',
+          ? `Nghe nhạc trực tuyến, tìm bài hát và phát nền không quảng cáo ngay trong Imix Browser.`
+          : 'Xem và tìm kiếm YouTube ngay trong Imix Browser với chế độ bảo vệ quyền riêng tư.',
         siteName: portalLabel,
         heroImage: videos[0]?.thumbnail || null,
         faviconUrl: isMusic
@@ -2896,7 +2896,7 @@ export function createApiApp() {
             results.push({
               title,
               url: href,
-              snippet: snippet || 'Kết quả tìm kiếm không quảng cáo từ Kairo Search.',
+              snippet: snippet || 'Kết quả tìm kiếm không quảng cáo từ Imix Search.',
               source: new URL(href).hostname.replace(/^www\./, ''),
             });
           }
@@ -3217,7 +3217,7 @@ export class ErrorOverlay extends HTMLElement {}
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Kairo Browser Engine running on http://0.0.0.0:${PORT}`);
+    console.log(`Imix Browser Engine (imix.asia) running on http://0.0.0.0:${PORT}`);
   });
 }
 

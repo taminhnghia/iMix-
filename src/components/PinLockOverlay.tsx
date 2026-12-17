@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Lock, ShieldCheck, Unlock } from 'lucide-react';
-import { KairoLogo } from './KairoLogo';
+import { ImixLogo } from './ImixLogo';
 import { BRAND_NAME } from '../lib/browserData';
 import { StoredPinLock, verifyBrowserPin } from '../lib/pinLock';
 
@@ -57,7 +57,7 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
       <div className="w-full max-w-sm bg-slate-900/90 border border-slate-800 rounded-3xl p-7 shadow-2xl space-y-6 text-center">
         <div className="space-y-2.5">
           <div className="w-12 h-12 rounded-2xl mx-auto bg-slate-800 border border-slate-700 flex items-center justify-center">
-            <KairoLogo className="w-7 h-7" />
+            <ImixLogo className="w-8 h-8 shadow-md" />
           </div>
           <div className="space-y-1">
             <h1 className="font-display text-lg font-semibold text-white">

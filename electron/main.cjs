@@ -14,8 +14,12 @@ try {
 
 const KAIRO_PORT = Number(process.env.KAIRO_PORT || 3000);
 const KAIRO_DEV_URL = process.env.KAIRO_URL || `http://127.0.0.1:${KAIRO_PORT}`;
-// Live OTA UI hosted on Vercel (auto-deploys on every GitHub push -> zero reinstall needed!)
-const KAIRO_LIVE_URL = (process.env.KAIRO_LIVE_URL || 'https://kairo-v1.vercel.app').replace(/\/+$/, '');
+// Live OTA UI hosted at imix.asia (auto-deploys -> zero reinstall needed, falls back to local dist/)
+const KAIRO_LIVE_URL = (
+  process.env.IMIX_LIVE_URL ||
+  process.env.KAIRO_LIVE_URL ||
+  'https://imix.asia'
+).replace(/\/+$/, '');
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/taminhnghia/Kairo-V1/releases/latest';
 const KAIRO_OFFLINE_PORT = 45921;
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -29,7 +33,7 @@ const WORKSPACE_PARTITIONS = [
 ];
 
 if (process.platform === 'win32') {
-  app.setAppUserModelId('com.kairo.browser');
+  app.setAppUserModelId('asia.imix.browser');
 }
 
 // Prevent Google BotGuard from flagging Electron as automation-controlled
@@ -820,7 +824,7 @@ function createMainWindow(startUrl, options = {}) {
     minWidth: 960,
     minHeight: 620,
     show: false,
-    title: options.label ? `[${options.label}] — Kairo Browser` : 'Kairo Browser',
+    title: options.label ? `[${options.label}] — Imix Browser` : 'Imix Browser',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     backgroundColor: '#0B1120',
     // Frameless Chrome/Arc-style unified titlebar!
@@ -1096,7 +1100,7 @@ ipcMain.handle('kairo:set-window-meta', (event, payload) => {
     if (process.platform === 'win32' && typeof win.setOverlayIcon === 'function') {
       if (typeof badgeDataUrl === 'string' && badgeDataUrl.startsWith('data:image/')) {
         const overlay = nativeImage.createFromDataURL(badgeDataUrl);
-        win.setOverlayIcon(overlay, typeof label === 'string' ? label.slice(0, 60) : 'Kairo');
+        win.setOverlayIcon(overlay, typeof label === 'string' ? label.slice(0, 60) : 'Imix');
       } else {
         win.setOverlayIcon(null, '');
       }
@@ -1490,7 +1494,7 @@ ipcMain.handle('kairo:save-image-dataurl', async (_event, payload) => {
   try {
     const defaultPath = path.join(
       app.getPath('pictures'),
-      suggestedName || `kairo-screenshot-${Date.now()}.png`
+      suggestedName || `imix-screenshot-${Date.now()}.png`
     );
     const result = await dialog.showSaveDialog(mainWindow || undefined, {
       title: 'Lưu ảnh chụp màn hình',
@@ -1541,7 +1545,7 @@ ipcMain.handle('kairo:google-signin', async (_event, payload) => {
       height: 700,
       parent: mainWindow || undefined,
       modal: false,
-      title: 'Đăng nhập Google — Kairo Browser',
+      title: 'Đăng nhập Google — Imix Browser',
       icon: fs.existsSync(iconPath) ? iconPath : undefined,
       autoHideMenuBar: true,
       backgroundColor: '#FFFFFF',

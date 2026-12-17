@@ -9,7 +9,7 @@ function sanitizeFileName(name: string): string {
       .trim()
       .replace(/\s+/g, '-')
       .slice(0, 64)
-      .toLowerCase() || 'kairo-article'
+      .toLowerCase() || 'imix-article'
   );
 }
 

@@ -76,7 +76,7 @@ import { WebViewport } from './components/WebViewport';
 import { SidePanels } from './components/SidePanels';
 import { CommandPalette } from './components/CommandPalette';
 import { SiteFavicon } from './components/SiteFavicon';
-import { KairoLogo } from './components/KairoLogo';
+import { ImixLogo, IMIX_AVATAR_URL } from './components/ImixLogo';
 import { PipPlayerOverlay } from './components/PipPlayerOverlay';
 import { PinLockOverlay } from './components/PinLockOverlay';
 import { InstallAppButton, OfflineIndicator } from './components/InstallAppModal';
@@ -202,7 +202,7 @@ function createInitialTab(workspaceId: WorkspaceId, isIncognito = false): Browse
     id: createSafeId('tab'),
     workspaceId,
     title: isIncognito ? 'Tab Ẩn danh mới' : 'Tab mới',
-    url: 'kairo://newtab',
+    url: 'imix://newtab',
     faviconUrl: null,
     isIncognito,
     isPinned: false,
@@ -210,7 +210,7 @@ function createInitialTab(workspaceId: WorkspaceId, isIncognito = false): Browse
     renderMode: 'live',
     isLoading: false,
     error: null,
-    historyStack: ['kairo://newtab'],
+    historyStack: ['imix://newtab'],
     historyIndex: 0,
     pageContent: null,
     searchResults: null,
@@ -259,7 +259,9 @@ function loadRestoredSession(): {
             (t) =>
               t &&
               typeof t.url === 'string' &&
-              (t.url === 'kairo://newtab' ||
+              (t.url === 'imix://newtab' ||
+                t.url === 'imix://settings' ||
+                t.url === 'kairo://newtab' ||
                 t.url === 'kairo://settings' ||
                 /^https?:\/\//i.test(t.url))
           )
@@ -271,8 +273,8 @@ function loadRestoredSession(): {
             ),
             id: typeof t.id === 'string' && t.id ? t.id : createSafeId('tab'),
             title:
-              t.url === 'kairo://settings'
-                ? 'Cài đặt — Kairo'
+              t.url === 'imix://settings' || t.url === 'kairo://settings'
+                ? 'Cài đặt — Imix'
                 : typeof t.title === 'string' && t.title
                 ? t.title
                 : extractDomain(t.url) || 'Tab mới',
@@ -586,7 +588,7 @@ export default function App() {
     );
   }, [cloud.user?.email, cloud.user?.photoURL, activeProfileId]);
 
-  // Automatic Session Persistence: restore open non-incognito tabs next time Kairo opens
+  // Automatic Session Persistence: restore open non-incognito tabs next time Imix opens
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
@@ -594,7 +596,9 @@ export default function App() {
           .filter(
             (t) =>
               !t.isIncognito &&
-              (t.url === 'kairo://newtab' ||
+              (t.url === 'imix://newtab' ||
+                t.url === 'imix://settings' ||
+                t.url === 'kairo://newtab' ||
                 t.url === 'kairo://settings' ||
                 /^https?:\/\//i.test(t.url))
           )
@@ -656,9 +660,14 @@ export default function App() {
   // Keep omnibox synced with active tab URL & sync Taskbar Window Title + Windows Overlay Badge!
   useEffect(() => {
     if (!activeTab) return;
-    if (activeTab.url === 'kairo://newtab' || activeTab.url === 'veloce://newtab') {
+    if (
+      activeTab.url === 'imix://newtab' ||
+      activeTab.url === 'kairo://newtab' ||
+      activeTab.url === 'veloce://newtab'
+    ) {
       setAddressInput('');
     } else if (
+      activeTab.url.startsWith('imix://search?q=') ||
       activeTab.url.startsWith('kairo://search?q=') ||
       activeTab.url.startsWith('veloce://search?q=')
     ) {
@@ -703,6 +712,7 @@ export default function App() {
             tab.id === activeTab.id ||
             tab.id === splitTabId ||
             tab.isSleeping ||
+            tab.url === 'imix://newtab' ||
             tab.url === 'kairo://newtab'
           ) {
             return tab;
@@ -777,18 +787,22 @@ export default function App() {
       const pushHistory = options?.pushHistory ?? true;
       const trimmedLower = rawInput.trim().toLowerCase();
 
-      // Built-in Chrome-style Browser Settings page (kairo://settings)
-      if (trimmedLower === 'kairo://settings' || trimmedLower === 'chrome://settings') {
+      // Built-in Chrome-style Browser Settings page (imix://settings)
+      if (
+        trimmedLower === 'imix://settings' ||
+        trimmedLower === 'kairo://settings' ||
+        trimmedLower === 'chrome://settings'
+      ) {
         setTabs((prev) =>
           prev.map((tab) => {
             if (tab.id !== tabId) return tab;
             const nextStack = pushHistory
-              ? [...tab.historyStack.slice(0, tab.historyIndex + 1), 'kairo://settings']
+              ? [...tab.historyStack.slice(0, tab.historyIndex + 1), 'imix://settings']
               : tab.historyStack;
             return {
               ...tab,
-              title: 'Cài đặt — Kairo',
-              url: 'kairo://settings',
+              title: 'Cài đặt — Imix',
+              url: 'imix://settings',
               faviconUrl: null,
               isSleeping: false,
               isLoading: false,
@@ -996,7 +1010,7 @@ export default function App() {
             return {
               ...tab,
               title: tab.isIncognito ? 'Tab Ẩn danh mới' : 'Tab mới',
-              url: 'kairo://newtab',
+              url: 'imix://newtab',
               faviconUrl: null,
               isSleeping: false,
               isLoading: false,
@@ -1162,7 +1176,12 @@ export default function App() {
     (tabId: string) => {
       setTabs((prev) => {
         const target = prev.find((t) => t.id === tabId);
-        if (target && !target.isIncognito && target.url !== 'kairo://newtab') {
+        if (
+          target &&
+          !target.isIncognito &&
+          target.url !== 'imix://newtab' &&
+          target.url !== 'kairo://newtab'
+        ) {
           setClosedTabs((old) => [
             {
               title: target.title,
@@ -1233,13 +1252,15 @@ export default function App() {
     [tabs]
   );
 
-  // Open Chrome-style kairo://settings tab (reuses existing Settings tab if already open)
+  // Open Chrome-style imix://settings tab (reuses existing Settings tab if already open)
   const openSettingsTab = useCallback(
     (section?: string) => {
       if (section) {
         setSettingsInitialSection(section as SettingsSectionId);
       }
-      const existing = tabs.find((t) => t.url === 'kairo://settings');
+      const existing = tabs.find(
+        (t) => t.url === 'imix://settings' || t.url === 'kairo://settings'
+      );
       if (existing) {
         setWorkspaceId(existing.workspaceId);
         setActiveTabId(existing.id);
@@ -1248,7 +1269,7 @@ export default function App() {
       const next = createInitialTab(workspaceId, false);
       setTabs((prev) => [...prev, next]);
       setActiveTabId(next.id);
-      void navigateTab(next.id, 'kairo://settings');
+      void navigateTab(next.id, 'imix://settings');
     },
     [tabs, workspaceId, navigateTab]
   );
@@ -1493,7 +1514,10 @@ export default function App() {
   const sleepBackgroundTabs = useCallback(() => {
     setTabs((prev) =>
       prev.map((t) =>
-        t.id !== activeTab.id && t.id !== splitTabId && t.url !== 'kairo://newtab'
+        t.id !== activeTab.id &&
+        t.id !== splitTabId &&
+        t.url !== 'imix://newtab' &&
+        t.url !== 'kairo://newtab'
           ? { ...t, isSleeping: true }
           : t
       )
@@ -1716,7 +1740,7 @@ export default function App() {
         ctx.fillRect(48, 48, canvas.width - 96, canvas.height - 96);
         ctx.fillStyle = '#38BDF8';
         ctx.font = 'bold 28px sans-serif';
-        ctx.fillText('Kairo Browser — Quick Snapshot', 92, 128);
+        ctx.fillText('Imix Browser (imix.asia) — Quick Snapshot', 92, 128);
         ctx.fillStyle = '#F8FAFC';
         ctx.font = 'bold 38px sans-serif';
         ctx.fillText((activeTab.title || 'Trang hiện tại').slice(0, 56), 92, 210);
@@ -1726,7 +1750,7 @@ export default function App() {
         ctx.fillStyle = '#CBD5E1';
         ctx.font = '22px sans-serif';
         ctx.fillText(
-          'Mẹo: Cài Kairo Desktop (.exe / .dmg) để chụp trực tiếp toàn bộ giao diện trang web gốc.',
+          'Mẹo: Cài Imix Desktop (.exe / .dmg) tại imix.asia để chụp trực tiếp toàn bộ giao diện trang web gốc.',
           92,
           360
         );
@@ -1970,7 +1994,9 @@ export default function App() {
     if (startupBehavior !== 'specific' || startupUrls.length === 0) return;
     const onlyFreshNewTab =
       tabs.length === 1 &&
-      (tabs[0].url === 'kairo://newtab' || tabs[0].url === 'veloce://newtab');
+      (tabs[0].url === 'imix://newtab' ||
+        tabs[0].url === 'kairo://newtab' ||
+        tabs[0].url === 'veloce://newtab');
     if (!onlyFreshNewTab) return;
     const firstTabId = tabs[0].id;
     void navigateTab(firstTabId, startupUrls[0]);
@@ -2283,7 +2309,7 @@ export default function App() {
 
   const reloadTab = (tabId: string) => {
     const target = tabs.find((t) => t.id === tabId);
-    if (!target || target.url === 'kairo://newtab') return;
+    if (!target || target.url === 'imix://newtab' || target.url === 'kairo://newtab') return;
     if (isElectronDesktop() && target.renderMode === 'live' && /^https?:\/\//i.test(target.url)) {
       dispatchWebViewCommand(tabId, 'reload');
       return;
@@ -2625,10 +2651,10 @@ export default function App() {
             isDesktopApp ? 'app-drag' : ''
           } ${chromeTopClass}`}
         >
-          {/* Kairo Brand, Taskbar Window Label & Workspace Switcher */}
+          {/* Imix Brand, Taskbar Window Label & Workspace Switcher */}
           <div className="flex items-center gap-2 shrink-0 pr-2 border-r border-slate-300/60 dark:border-slate-800 app-no-drag">
             <div className="flex items-center gap-1.5 pl-0.5">
-              <KairoLogo className="w-5 h-5" />
+              <ImixLogo className="w-5 h-5" />
               <span className="font-display text-xs font-bold tracking-tight whitespace-nowrap">
                 {BRAND_NAME}
               </span>
@@ -2873,7 +2899,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void desktopBridge?.windowControl?.('close')}
-                  title="Đóng Kairo Browser"
+                  title="Đóng Imix Browser"
                   className="h-full w-11 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-rose-600 hover:text-white transition-colors"
                 >
                   <X className="w-4 h-4" />
@@ -2921,7 +2947,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => void navigateTab(activeTab.id, 'kairo://newtab')}
+              onClick={() => void navigateTab(activeTab.id, 'imix://newtab')}
               title="Trang chủ Tab mới"
               className="p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors hidden sm:inline-flex"
             >
@@ -3195,22 +3221,12 @@ export default function App() {
                   : 'border-slate-200/80 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
               }`}
             >
-              {cloud.user?.photoURL ? (
-                <img
-                  src={cloud.user.photoURL}
-                  alt={activeProfile.name}
-                  referrerPolicy="no-referrer"
-                  className="w-6 h-6 rounded-full object-cover"
-                />
-              ) : (
-                <span
-                  className={`w-6 h-6 rounded-full ${getProfileColorClass(
-                    activeProfile.color
-                  )} text-white text-[10px] font-display font-bold flex items-center justify-center`}
-                >
-                  {activeProfile.avatarText || getInitials(activeProfile.name)}
-                </span>
-              )}
+              <img
+                src={cloud.user?.photoURL || IMIX_AVATAR_URL}
+                alt={activeProfile.name || getInitials(activeProfile.name)}
+                referrerPolicy="no-referrer"
+                className="w-6 h-6 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+              />
               <span className="hidden lg:inline max-w-24 truncate">
                 {activeProfile.name}
               </span>
@@ -3223,7 +3239,7 @@ export default function App() {
                 setProfileHubOpen(false);
                 setMenuOpen((v) => !v);
               }}
-              title="Tùy chỉnh và điều khiển Kairo Browser"
+              title="Tùy chỉnh và điều khiển Imix Browser"
               className={`p-1.5 rounded-full transition-colors ${
                 menuOpen
                   ? accent.softBg
@@ -3271,8 +3287,8 @@ export default function App() {
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate font-medium">
                 {updateStatus.status === 'downloaded'
-                  ? `Phiên bản Kairo Desktop ${updateStatus.version || 'mới'} đã sẵn sàng cài đặt!`
-                  : `Có bản cập nhật Kairo Desktop ${updateStatus.version || 'mới'} trên GitHub.`}
+                  ? `Phiên bản Imix Desktop ${updateStatus.version || 'mới'} đã sẵn sàng cài đặt!`
+                  : `Có bản cập nhật Imix Desktop ${updateStatus.version || 'mới'} trên GitHub.`}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -3313,7 +3329,7 @@ export default function App() {
           <aside className={`w-60 shrink-0 border-r flex flex-col p-2.5 gap-3 ${chromeTopClass}`}>
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-1.5">
-                <KairoLogo className="w-5 h-5" />
+                <ImixLogo className="w-5 h-5" />
                 <span className="font-display text-sm font-bold tracking-tight">{BRAND_NAME}</span>
               </div>
               <div className="flex items-center gap-1">

@@ -1,4 +1,4 @@
-name: Build Kairo Browser Installers (Windows & macOS)
+name: Build Imix Browser Installers (Windows & macOS)
 
 on:
   workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
       - name: Upload Windows Installer (.exe)
         uses: actions/upload-artifact@v6
         with:
-          name: Kairo-Browser-Windows-Installer
+          name: Imix-Browser-Windows-Installer
           path: electron/release/*.exe
           if-no-files-found: error
 
@@ -69,6 +69,6 @@ jobs:
       - name: Upload macOS Installer (.dmg)
         uses: actions/upload-artifact@v6
         with:
-          name: Kairo-Browser-macOS-Installer
+          name: Imix-Browser-macOS-Installer
           path: electron/release/*.dmg
           if-no-files-found: error

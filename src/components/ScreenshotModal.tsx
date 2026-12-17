@@ -326,12 +326,12 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
 
   const handleDownload = async () => {
     const finalUrl = getExportDataUrl();
-    const safeName = (pageTitle || 'kairo-capture')
+    const safeName = (pageTitle || 'imix-capture')
       .toLowerCase()
       .replace(/[^a-z0-9]+/gi, '-')
       .replace(/^-|-$/g, '')
       .slice(0, 40);
-    const filename = `${safeName || 'kairo'}-${Date.now()}.png`;
+    const filename = `${safeName || 'imix'}-${Date.now()}.png`;
 
     const bridge = getDesktopBridge();
     if (bridge?.saveImageDataUrl) {

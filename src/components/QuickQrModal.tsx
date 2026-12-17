@@ -52,7 +52,7 @@ export const QuickQrModal: React.FC<QuickQrModalProps> = ({ value, title, onClos
     if (!qrDataUrl) return;
     const a = document.createElement('a');
     a.href = qrDataUrl;
-    a.download = `kairo-qr-${Date.now()}.png`;
+    a.download = `imix-qr-${Date.now()}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();

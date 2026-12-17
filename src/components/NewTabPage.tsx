@@ -28,7 +28,7 @@ import {
   WALLPAPERS,
 } from '../lib/browserData';
 import { SiteFavicon } from './SiteFavicon';
-import { KairoLogo } from './KairoLogo';
+import { ImixLogo } from './ImixLogo';
 
 interface NewTabPageProps {
   isIncognito: boolean;
@@ -140,6 +140,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
       devices.filter(
         (d) =>
           d.id !== currentDeviceId &&
+          d.lastActiveTabUrl !== 'imix://newtab' &&
           d.lastActiveTabUrl !== 'kairo://newtab' &&
           d.lastActiveTabUrl !== 'veloce://newtab'
       ),
@@ -344,18 +345,27 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
           </div>
         </div>
 
-        {/* Center Focal Anchor: Live Clock + Kairo Brand + Omnibox */}
+        {/* Center Focal Anchor: Live Clock + Imix Brand + Omnibox */}
         <div className="w-full max-w-2xl mx-auto space-y-7 my-auto">
           <div className="text-center space-y-2">
             <div className="inline-flex items-center justify-center gap-2.5">
-              <KairoLogo className="w-7 h-7" />
-              <span
-                className={`font-display text-lg font-semibold tracking-tight ${
-                  hasWallpaper ? 'text-white' : 'text-slate-900 dark:text-white'
-                }`}
-              >
-                {BRAND_NAME}
-              </span>
+              <ImixLogo className="w-8 h-8 shadow-md" />
+              <div className="flex items-baseline gap-1.5">
+                <span
+                  className={`font-display text-xl font-bold tracking-tight ${
+                    hasWallpaper ? 'text-white' : 'text-slate-900 dark:text-white'
+                  }`}
+                >
+                  {BRAND_NAME}
+                </span>
+                <span
+                  className={`text-[11px] font-mono tracking-tight ${
+                    hasWallpaper ? 'text-cyan-200/80' : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  imix.asia
+                </span>
+              </div>
             </div>
             <p
               className={`font-display text-5xl md:text-6xl font-semibold tracking-tight tabular-nums leading-none pt-1 ${
@@ -572,7 +582,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             </div>
           )}
 
-          {/* Kairo Daily Newsstand (Ad-Free Aggregated News Feed) */}
+          {/* Imix Daily Newsstand (Ad-Free Aggregated News Feed) */}
           <div className="space-y-3 pt-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div

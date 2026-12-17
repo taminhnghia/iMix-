@@ -238,7 +238,7 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
               <span className="font-display font-bold text-sm tracking-tight">
                 {isMusicPortal ? siteName : 'YouTube'}{' '}
                 <span className="text-slate-400 font-normal">
-                  · {isMusicPortal ? 'Kairo Music' : 'Kairo Cinema'}
+                  · {isMusicPortal ? 'Imix Music' : 'Imix Cinema'}
                 </span>
               </span>
             </button>
@@ -253,7 +253,7 @@ export const YouTubeViewport: React.FC<YouTubeViewportProps> = ({
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder={
                   isMusicPortal
-                    ? 'Tìm bài hát, ca sĩ, MV trên Kairo Music...'
+                    ? 'Tìm bài hát, ca sĩ, MV trên Imix Music...'
                     : 'Tìm kiếm video, kênh YouTube, bài hát...'
                 }
                 className="flex-1 bg-transparent text-xs sm:text-sm focus:outline-none placeholder:text-slate-400"

@@ -164,7 +164,7 @@ export function useCloudSync() {
 
       try {
         const snap = await getDoc(userDocRef);
-        const safeName = (currentUser.displayName || currentUser.email || 'Người dùng Kairo').slice(
+        const safeName = (currentUser.displayName || currentUser.email || 'Người dùng Imix').slice(
           0,
           BLUEPRINT_LIMITS.DISPLAY_NAME_MAX
         );
@@ -192,7 +192,7 @@ export function useCloudSync() {
         if (!privSnap.exists()) {
           await setDoc(privateRef, {
             ownerId: currentUser.uid,
-            email: (currentUser.email || 'user@kairo.local').slice(0, 254),
+            email: (currentUser.email || 'user@imix.asia').slice(0, 254),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -231,7 +231,7 @@ export function useCloudSync() {
             platform: platform.slice(0, BLUEPRINT_LIMITS.DEVICE_PLATFORM_MAX),
             openTabCount: 1,
             lastActiveTabTitle: 'Tab mới',
-            lastActiveTabUrl: 'kairo://newtab',
+            lastActiveTabUrl: 'imix://newtab',
             createdAt: serverTimestamp(),
             lastSyncAt: serverTimestamp(),
           });
@@ -426,11 +426,11 @@ export function useCloudSync() {
               const d = docSnap.data();
               return {
                 id: docSnap.id,
-                deviceName: String(d.deviceName || 'Thiết bị Kairo'),
+                deviceName: String(d.deviceName || 'Thiết bị Imix'),
                 platform: String(d.platform || 'Web'),
                 openTabCount: Number(d.openTabCount || 1),
                 lastActiveTabTitle: String(d.lastActiveTabTitle || 'Tab mới'),
-                lastActiveTabUrl: String(d.lastActiveTabUrl || 'kairo://newtab'),
+                lastActiveTabUrl: String(d.lastActiveTabUrl || 'imix://newtab'),
                 lastSyncAtMs: toMillis(d.lastSyncAt),
               };
             })

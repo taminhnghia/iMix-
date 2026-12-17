@@ -1,7 +1,7 @@
 @echo off
-title Build Kairo Browser Windows Installer (.exe)
+title Build Imix Browser Windows Installer (.exe)
 echo ====================================================
-echo   Kairo Browser - Dong goi bo cai dat Windows (.exe)
+echo   Imix Browser (imix.asia) - Dong goi Windows (.exe)
 echo ====================================================
 cd /d "%~dp0\.."
 call npm install --legacy-peer-deps
@@ -14,7 +14,7 @@ if errorlevel 1 goto :err
 call npm run build:win
 if errorlevel 1 goto :err
 echo.
-echo [THANH CONG] File cai dat .exe da nam trong thu muc: electron\release\
+echo [THANH CONG] File cai dat Imix Browser .exe da nam trong: electron\release\
 explorer "%~dp0release"
 pause
 exit /b 0

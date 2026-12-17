@@ -327,7 +327,7 @@ export const MusicViewport: React.FC<MusicViewportProps> = ({ data }) => {
     if (activeNav === 'favorites') {
       return {
         title: 'Bài hát yêu thích',
-        subtitle: `${favorites.length} bài hát đã lưu trên Kairo`,
+        subtitle: `${favorites.length} bài hát đã lưu trên Imix`,
       };
     }
     if (activeNav === 'search') {

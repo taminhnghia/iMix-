@@ -269,7 +269,7 @@ export const MiniAppSidebar: React.FC<MiniAppSidebarProps> = ({
                           {info.label}
                         </h4>
                         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                          {info.subtitle}. Trên bản Kairo Desktop, ứng dụng này chạy trực tiếp trong thanh bên cạnh.
+                          {info.subtitle}. Trên bản Imix Desktop, ứng dụng này chạy trực tiếp trong thanh bên cạnh.
                         </p>
                       </div>
                       <button

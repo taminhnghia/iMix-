@@ -284,10 +284,10 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
 
         {/* Scrollable Grouped Cards */}
         <div className="flex-1 overflow-y-auto px-2.5 pb-2.5 space-y-2.5">
-          {/* GROUP 1: KAIRO CỦA BẠN */}
+          {/* GROUP 1: IMIX CỦA BẠN */}
           <div className="space-y-1.5">
             <p className="px-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-              Kairo của bạn
+              Imix của bạn
             </p>
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs divide-y divide-slate-100 dark:divide-slate-800/80">
               {/* Active Profile Pill Row */}
@@ -297,18 +297,12 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
                 className="w-full px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  {activeProfilePhotoUrl ? (
-                    <img
-                      src={activeProfilePhotoUrl}
-                      alt={activeProfileName}
-                      referrerPolicy="no-referrer"
-                      className="w-6 h-6 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <span className="w-6 h-6 rounded-full bg-sky-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                      {activeProfileInitials}
-                    </span>
-                  )}
+                  <img
+                    src={activeProfilePhotoUrl || '/imix-avatar.jpg'}
+                    alt={activeProfileName || activeProfileInitials}
+                    referrerPolicy="no-referrer"
+                    className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
+                  />
                   <span className="text-xs font-semibold truncate">{activeProfileName}</span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
