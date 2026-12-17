@@ -1,6 +1,6 @@
 {
   "name": "imix-browser-mobile",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "iMix Browser Mobile Edition (imix.asia) — Native Android (.apk) & iOS (.ipa) wrapper via Capacitor 6.",
   "private": true,
   "scripts": {

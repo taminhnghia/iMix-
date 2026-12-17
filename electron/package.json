@@ -1,6 +1,6 @@
 {
   "name": "imix-browser-desktop",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "iMix Browser Desktop Edition (imix.asia) — Trình duyệt nhân Chromium hỗ trợ 100% website (Facebook, Shopee, Gmail, YouTube, Zing MP3).",
   "main": "main.cjs",
   "private": true,
@@ -22,6 +22,7 @@
   "build": {
     "appId": "asia.imix.browser",
     "productName": "iMix Browser",
+    "generateUpdatesFilesForAllChannels": true,
     "publish": {
       "provider": "github",
       "owner": "taminhnghia",
@@ -75,6 +76,10 @@
       "target": [
         {
           "target": "dmg",
+          "arch": ["arm64", "x64"]
+        },
+        {
+          "target": "zip",
           "arch": ["arm64", "x64"]
         }
       ]

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { ImixLogo, IMIX_DOMAIN, IMIX_WEBSITE_URL } from './ImixLogo';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useLatestImixRelease } from '../lib/releases';
 
 type PlatformId = 'windows' | 'macos-arm' | 'macos-intel' | 'android' | 'ios';
 type FeatureTabId = 'multitask' | 'tempmail' | 'demo' | 'media';
@@ -32,63 +33,9 @@ interface LandingPageProps {
   onLaunchBrowser: (initialAction?: 'tempmail' | 'tabpack' | 'demo') => void;
 }
 
-const APP_VERSION = '2.1.0';
-const GITHUB_RELEASES_URL = 'https://github.com/taminhnghia/Imix/releases/latest';
-const GITHUB_DOWNLOAD_BASE = 'https://github.com/taminhnghia/Imix/releases/latest/download';
-
-const DOWNLOAD_URLS = {
-  windows: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-Setup-${APP_VERSION}.exe`,
-  macArm: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-${APP_VERSION}-arm64.dmg`,
-  macIntel: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-${APP_VERSION}-x64.dmg`,
-  androidApk: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-v${APP_VERSION}-Android.apk`,
-};
-
 const HERO_IMG = '/src/assets/images/imix_hero_showcase_1797506899419.jpg';
 const MOBILE_IMG = '/src/assets/images/imix_mobile_sync_1797506897854.jpg';
 const PRIVACY_IMG = '/src/assets/images/imix_privacy_shield_1797506900230.jpg';
-
-const PLATFORM_OPTIONS: Array<{
-  id: PlatformId;
-  label: string;
-  sublabel: string;
-  ctaLabel: string;
-  downloadUrl?: string;
-}> = [
-  {
-    id: 'windows',
-    label: 'Windows 10 / 11',
-    sublabel: 'Bộ cài 64-bit (.exe)',
-    ctaLabel: 'Tải xuống cho Windows',
-    downloadUrl: DOWNLOAD_URLS.windows,
-  },
-  {
-    id: 'macos-arm',
-    label: 'macOS (Apple Silicon)',
-    sublabel: 'Mac chip M1, M2, M3, M4 (.dmg)',
-    ctaLabel: 'Tải xuống cho macOS',
-    downloadUrl: DOWNLOAD_URLS.macArm,
-  },
-  {
-    id: 'macos-intel',
-    label: 'macOS (Chip Intel)',
-    sublabel: 'Mac Intel x64 (.dmg)',
-    ctaLabel: 'Tải xuống cho Mac Intel',
-    downloadUrl: DOWNLOAD_URLS.macIntel,
-  },
-  {
-    id: 'android',
-    label: 'Android',
-    sublabel: 'Tải file .apk hoặc cài nhanh 1 chạm',
-    ctaLabel: 'Tải xuống cho Android',
-    downloadUrl: DOWNLOAD_URLS.androidApk,
-  },
-  {
-    id: 'ios',
-    label: 'iPhone & iPad',
-    sublabel: 'Cài trực tiếp qua Safari',
-    ctaLabel: 'Cài cho iPhone & iPad',
-  },
-];
 
 function detectInitialPlatform(): PlatformId {
   if (typeof navigator === 'undefined') return 'windows';
@@ -101,6 +48,7 @@ function detectInitialPlatform(): PlatformId {
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => {
   const { isInstallable, install } = usePWAInstall();
+  const release = useLatestImixRelease();
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>(detectInitialPlatform);
   const [osMenuOpen, setOsMenuOpen] = useState(false);
   const [activeFeature, setActiveFeature] = useState<FeatureTabId>('multitask');
@@ -109,6 +57,49 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState<Record<string, boolean>>({});
   const osDropdownRef = useRef<HTMLDivElement>(null);
+
+  const platformOptions: Array<{
+    id: PlatformId;
+    label: string;
+    sublabel: string;
+    ctaLabel: string;
+    downloadUrl?: string;
+  }> = [
+    {
+      id: 'windows',
+      label: 'Windows 10 / 11',
+      sublabel: `Phiên bản v${release.version} · 64-bit (.exe)`,
+      ctaLabel: `Tải cho Windows (v${release.version})`,
+      downloadUrl: release.windowsExeUrl,
+    },
+    {
+      id: 'macos-arm',
+      label: 'macOS (Apple Silicon)',
+      sublabel: `Phiên bản v${release.version} · Chip M1–M4 (.dmg)`,
+      ctaLabel: `Tải cho macOS (v${release.version})`,
+      downloadUrl: release.macArmDmgUrl,
+    },
+    {
+      id: 'macos-intel',
+      label: 'macOS (Chip Intel)',
+      sublabel: `Phiên bản v${release.version} · Mac Intel x64 (.dmg)`,
+      ctaLabel: `Tải cho Mac Intel (v${release.version})`,
+      downloadUrl: release.macIntelDmgUrl,
+    },
+    {
+      id: 'android',
+      label: 'Android',
+      sublabel: `Phiên bản v${release.version} · File .apk & 1 chạm`,
+      ctaLabel: `Tải cho Android (v${release.version})`,
+      downloadUrl: release.androidApkUrl,
+    },
+    {
+      id: 'ios',
+      label: 'iPhone & iPad',
+      sublabel: `Phiên bản v${release.version} · Cài trực tiếp qua Safari`,
+      ctaLabel: 'Cài cho iPhone & iPad',
+    },
+  ];
 
   const installUrl =
     typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin)
@@ -144,7 +135,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
   }, []);
 
   const currentPlatform =
-    PLATFORM_OPTIONS.find((p) => p.id === selectedPlatform) || PLATFORM_OPTIONS[0];
+    platformOptions.find((p) => p.id === selectedPlatform) || platformOptions[0];
 
   const scrollToSection = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -276,7 +267,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
 
                 {osMenuOpen && (
                   <div className="absolute left-0 top-full mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-1.5 text-left z-30">
-                    {PLATFORM_OPTIONS.map((opt) => {
+                    {platformOptions.map((opt) => {
                       const active = opt.id === selectedPlatform;
                       return (
                         <button
@@ -317,7 +308,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             </div>
 
             <p className="mt-4 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Miễn phí 100% · Phiên bản {APP_VERSION} · Tự động tạo biểu tượng Desktop & thanh Taskbar / Dock
+              Miễn phí 100% · Phiên bản <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">v{release.version}</span> · Tự động cập nhật phiên bản mới trên Windows & macOS
             </p>
 
             {/* Full-Width Edge-Style Floating Browser Showcase Window */}
@@ -801,13 +792,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-6 space-y-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-sky-400">
-                  Tải xuống chính thức · Phiên bản {APP_VERSION}
+                  Tải xuống chính thức · Phiên bản v{release.version}
                 </p>
                 <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-slate-950 dark:text-white text-balance">
                   Sử dụng iMix Browser trên mọi thiết bị của bạn
                 </h2>
                 <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Đăng nhập tài khoản Google một lần để giữ dấu trang, lịch sử, ghi chú và kho mật khẩu luôn đồng nhất giữa máy tính Windows, MacBook và điện thoại.
+                  Đăng nhập tài khoản Google một lần để giữ dấu trang, lịch sử, ghi chú và kho mật khẩu luôn đồng nhất. Phiên bản Windows và macOS hỗ trợ tự động nâng cấp lên bản mới mỗi khi phát hành.
                 </p>
               </div>
 
@@ -835,14 +826,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               {/* Card 1: Windows */}
               <div className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-[#F7FAFF] dark:bg-slate-900 p-7 flex flex-col justify-between gap-6">
                 <div className="space-y-3">
-                  <div className="w-11 h-11 rounded-2xl bg-blue-600/10 dark:bg-blue-500/15 flex items-center justify-center text-blue-600 dark:text-sky-400">
-                    <Monitor className="w-5 h-5" />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-11 h-11 rounded-2xl bg-blue-600/10 dark:bg-blue-500/15 flex items-center justify-center text-blue-600 dark:text-sky-400">
+                      <Monitor className="w-5 h-5" />
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-blue-600 dark:text-sky-400 tabular-nums">
+                      v{release.version}
+                    </span>
                   </div>
                   <h3 className="font-display font-bold text-xl text-slate-950 dark:text-white">
                     Windows
                   </h3>
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Windows 10 / 11 (64-bit) · File cài đặt .exe
+                    Windows 10 / 11 (64-bit) · Tự động cập nhật
                   </p>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     Cài đặt nhanh trong vài giây, tự động tạo biểu tượng iMix trên màn hình Desktop, Start Menu và thanh Taskbar.
@@ -851,15 +847,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
 
                 <div className="space-y-2.5">
                   <a
-                    href={DOWNLOAD_URLS.windows}
+                    href={release.windowsExeUrl}
                     download
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Tải bản Windows (.exe)</span>
+                    <span>Tải Windows v{release.version} (.exe)</span>
                   </a>
-                  <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 font-mono">
-                    iMix-Browser-Setup-{APP_VERSION}.exe
+                  <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 font-mono truncate">
+                    {release.windowsArtifact}
                   </p>
                 </div>
               </div>
@@ -867,14 +863,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               {/* Card 2: macOS */}
               <div className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-[#F7FAFF] dark:bg-slate-900 p-7 flex flex-col justify-between gap-6">
                 <div className="space-y-3">
-                  <div className="w-11 h-11 rounded-2xl bg-indigo-600/10 dark:bg-indigo-500/15 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                    <Laptop className="w-5 h-5" />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-11 h-11 rounded-2xl bg-indigo-600/10 dark:bg-indigo-500/15 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                      <Laptop className="w-5 h-5" />
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                      v{release.version}
+                    </span>
                   </div>
                   <h3 className="font-display font-bold text-xl text-slate-950 dark:text-white">
                     macOS
                   </h3>
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    macOS 12+ · Apple Silicon (M1–M4) & Intel
+                    macOS 12+ · Apple Silicon & Intel · Tự động cập nhật
                   </p>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     Kéo thả vào Applications với biểu tượng chuẩn macOS trên thanh Dock, tối ưu GPU và tiết kiệm pin cho MacBook.
@@ -883,20 +884,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
 
                 <div className="space-y-2.5">
                   <a
-                    href={DOWNLOAD_URLS.macArm}
+                    href={release.macArmDmgUrl}
                     download
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Tải Mac Apple Silicon (.dmg)</span>
+                    <span>Tải Mac Apple Silicon v{release.version}</span>
                   </a>
                   <div className="text-center">
                     <a
-                      href={DOWNLOAD_URLS.macIntel}
+                      href={release.macIntelDmgUrl}
                       download
                       className="text-xs font-medium text-blue-600 dark:text-sky-400 hover:underline"
                     >
-                      Hoặc tải bản dành cho Mac chip Intel (.dmg)
+                      Hoặc tải bản Mac chip Intel v{release.version} (.dmg)
                     </a>
                   </div>
                 </div>
@@ -906,8 +907,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               <div className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-[#F7FAFF] dark:bg-slate-900 p-7 flex flex-col justify-between gap-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-2">
-                    <div className="w-11 h-11 rounded-2xl bg-sky-500/15 flex items-center justify-center text-sky-600 dark:text-sky-400">
-                      <TabletSmartphone className="w-5 h-5" />
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-11 h-11 rounded-2xl bg-sky-500/15 flex items-center justify-center text-sky-600 dark:text-sky-400">
+                        <TabletSmartphone className="w-5 h-5" />
+                      </div>
+                      <span className="font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 tabular-nums">
+                        v{release.version}
+                      </span>
                     </div>
                     <h3 className="font-display font-bold text-xl text-slate-950 dark:text-white">
                       Android & iOS
@@ -935,12 +941,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
 
                 <div className="space-y-2.5">
                   <a
-                    href={DOWNLOAD_URLS.androidApk}
+                    href={release.androidApkUrl}
                     download
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-950 text-sm font-semibold transition-colors"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Tải Android (.apk)</span>
+                    <span>Tải Android v{release.version} (.apk)</span>
                   </a>
 
                   <div className="flex items-center justify-center gap-3 text-xs">
@@ -973,12 +979,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
 
             <div className="text-center">
               <a
-                href={GITHUB_RELEASES_URL}
+                href={release.releaseUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-sky-400 hover:underline"
               >
-                Xem ghi chú phát hành & tất cả bộ cài phiên bản {APP_VERSION}
+                Xem ghi chú phát hành & tất cả bộ cài phiên bản v{release.version}
               </a>
             </div>
           </div>

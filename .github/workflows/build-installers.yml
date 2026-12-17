@@ -1,8 +1,13 @@
-name: Build iMix Browser Installers (Win · Mac · Android · iOS)
+name: Build & Release iMix Browser (Win · Mac · Android · iOS)
 
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: 'Số phiên bản phát hành (để trống sẽ tự lấy theo electron/package.json, vd: 2.2.0)'
+        required: false
+        default: ''
+        type: string
       platform:
         description: 'Chọn nền tảng cần đóng gói (all / windows / macos / android / ios)'
         required: false
@@ -14,6 +19,11 @@ on:
           - macos
           - android
           - ios
+      publish_release:
+        description: 'Tự động tạo GitHub Release để Windows/Mac tự nâng cấp & trang web tự cập nhật link tải'
+        required: false
+        default: true
+        type: boolean
   push:
     tags:
       - 'v*'
@@ -22,67 +32,111 @@ permissions:
   contents: write
 
 jobs:
+  prepare-version:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: ver
+        run: |
+          PKG_VER=$(node -p "require('./electron/package.json').version")
+          if [ "${{ github.event_name }}" = "push" ]; then
+            RAW_VER="${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ inputs.version }}" ]; then
+            RAW_VER="${{ inputs.version }}"
+            RAW_VER="${RAW_VER#v}"
+          else
+            RAW_VER="$PKG_VER"
+          fi
+          echo "version=$RAW_VER" >> "$GITHUB_OUTPUT"
+          echo "tag=v$RAW_VER" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: v$RAW_VER"
+
   build-windows:
-    name: Build Windows Installer (.exe)
+    name: Build Windows Installer (.exe + auto-update)
+    needs: prepare-version
     if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-latest
     timeout-minutes: 25
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - name: Sync Version to electron/package.json
+        shell: pwsh
+        run: |
+          node -e "const fs=require('fs');const p='electron/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.env.RELEASE_VERSION;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
       - name: Install & Build Web UI
         run: |
           npm install --legacy-peer-deps
           npm run build
-      - name: Build Windows .exe Installer
+      - name: Build Windows .exe Installer & latest.yml
         working-directory: electron
         run: |
           npm install --legacy-peer-deps
           npm run build:win
-      - name: Upload Windows Installer (.exe)
+      - name: Upload Windows Installer & Update Metadata
         uses: actions/upload-artifact@v6
         with:
-          name: iMix-Browser-Windows-Installer
-          path: electron/release/*.exe
+          name: iMix-Browser-Windows-v${{ needs.prepare-version.outputs.version }}
+          path: |
+            electron/release/*.exe
+            electron/release/*.blockmap
+            electron/release/latest.yml
           if-no-files-found: error
 
   build-macos:
-    name: Build macOS Installer (.dmg)
+    name: Build macOS Installer (.dmg + .zip + auto-update)
+    needs: prepare-version
     if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos'
     runs-on: macos-15
     timeout-minutes: 30
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - name: Sync Version to electron/package.json
+        run: |
+          node -e "const fs=require('fs');const p='electron/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.env.RELEASE_VERSION;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
       - name: Install & Build Web UI
         run: |
           npm install --legacy-peer-deps
           npm run build
-      - name: Build macOS .dmg Installer (Apple Silicon + Intel)
+      - name: Build macOS .dmg & .zip Installers (Apple Silicon + Intel)
         working-directory: electron
         run: |
           npm install --legacy-peer-deps
           npm run build:mac
-      - name: Upload macOS Installer (.dmg)
+      - name: Upload macOS Installers & Update Metadata
         uses: actions/upload-artifact@v6
         with:
-          name: iMix-Browser-macOS-Installer
-          path: electron/release/*.dmg
+          name: iMix-Browser-macOS-v${{ needs.prepare-version.outputs.version }}
+          path: |
+            electron/release/*.dmg
+            electron/release/*.zip
+            electron/release/*.blockmap
+            electron/release/latest-mac.yml
           if-no-files-found: error
 
   build-android:
     name: Build Android Installer (.apk)
+    needs: prepare-version
     if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -108,19 +162,22 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
           mkdir -p ../release
-          cp app/build/outputs/apk/debug/app-debug.apk ../release/iMix-Browser-v2.1.0-Android.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "../release/iMix-Browser-v${RELEASE_VERSION}-Android.apk"
       - name: Upload Android Installer (.apk)
         uses: actions/upload-artifact@v6
         with:
-          name: iMix-Browser-Android-APK
+          name: iMix-Browser-Android-v${{ needs.prepare-version.outputs.version }}
           path: mobile/release/*.apk
           if-no-files-found: error
 
   build-ios:
     name: Build iOS Installer (.ipa)
+    needs: prepare-version
     if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios'
     runs-on: macos-15
     timeout-minutes: 30
+    env:
+      RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -139,13 +196,46 @@ jobs:
           npm run ios:assets || true
           npx cap sync ios
           cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CONFIGURATION_BUILD_DIR=build/Release-iphoneos build
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" CONFIGURATION_BUILD_DIR=build/Release-iphoneos build
           mkdir -p Payload ../../../release
           cp -R build/Release-iphoneos/App.app Payload/App.app
-          zip -r ../../../release/iMix-Browser-v2.1.0-iOS-unsigned.ipa Payload
+          zip -r "../../../release/iMix-Browser-v${RELEASE_VERSION}-iOS-unsigned.ipa" Payload
       - name: Upload iOS Installer (.ipa)
         uses: actions/upload-artifact@v6
         with:
-          name: iMix-Browser-iOS-IPA
+          name: iMix-Browser-iOS-v${{ needs.prepare-version.outputs.version }}
           path: mobile/release/*.ipa
           if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release (Auto-Upgrade Feed)
+    needs: [prepare-version, build-windows, build-macos, build-android, build-ios]
+    if: always() && (github.event_name == 'push' || inputs.publish_release == true) && (needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success' || needs.build-ios.result == 'success')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: ${{ needs.prepare-version.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
+    steps:
+      - name: Download All Built Installers & Auto-Update Feeds
+        uses: actions/download-artifact@v6
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create or Update GitHub Release
+        run: |
+          ls -la release-assets
+          NOTES="## iMix Browser v${RELEASE_VERSION}
+
+          - Tự động nâng cấp trực tiếp cho Windows (.exe) & macOS (.dmg / .zip)
+          - Đầy đủ biểu tượng Shortcut Desktop, Taskbar Windows & Dock macOS
+          - Bộ cài Android (.apk) & iOS (.ipa) đồng bộ với imix.asia"
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "iMix Browser v${RELEASE_VERSION}" \
+              --notes "$NOTES" \
+              --latest
+          fi

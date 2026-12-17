@@ -1750,6 +1750,9 @@ app.whenReady().then(async () => {
     setTimeout(() => {
       runUpdateCheck().catch(() => {});
     }, 6000);
+    setInterval(() => {
+      runUpdateCheck().catch(() => {});
+    }, 4 * 60 * 60 * 1000);
   }
 
   app.on('activate', () => {

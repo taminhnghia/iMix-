@@ -50,6 +50,7 @@ import {
 import type { UrlRoutingRule } from '../lib/powerTools';
 import { getDesktopBridge, type DesktopExtensionItem } from '../lib/desktopBridge';
 import { ImixLogo, IMIX_AVATAR_URL, IMIX_OG_THUMBNAIL_URL, IMIX_DOMAIN } from './ImixLogo';
+import { useLatestImixRelease } from '../lib/releases';
 
 export type SettingsSectionId =
   | 'profiles'
@@ -239,6 +240,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
 }) => {
   const accent = ACCENT_THEMES[settings.accentColor];
   const desktop = getDesktopBridge();
+  const release = useLatestImixRelease();
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(
     initialSection || 'profiles'
@@ -440,7 +442,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
         if (res.status === 'available' || res.status === 'release-available') {
           notify(`Có phiên bản mới ${res.version || ''} sẵn sàng cập nhật!`);
         } else {
-          notify(`iMix Desktop đang ở bản mới nhất (${res.version || '2.1.0'}).`);
+          notify(`iMix Desktop đang ở bản mới nhất (v${res.version || release.version}).`);
         }
       } else {
         notify('Bạn đang dùng bản Web trực tuyến mới nhất của iMix Browser (imix.asia).');
@@ -1391,7 +1393,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                       <ImixLogo className="w-11 h-11 shadow-md" />
                       <div className="space-y-0.5">
                         <p className="text-sm font-semibold">
-                          iMix Browser v2.1.0 {desktop ? 'Desktop Edition' : 'Web & PWA Edition'}
+                          iMix Browser v{release.version} {desktop ? 'Desktop Edition' : 'Web & PWA Edition'}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                           {desktop
@@ -1425,33 +1427,33 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                   </div>
                 </section>
 
-                {/* Multi-Platform Installer Packages v2.1.0 */}
+                {/* Multi-Platform Installer Packages (auto-synced to latest release) */}
                 <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                   <div>
-                    <h3 className="text-sm font-semibold">Tải bộ cài đặt iMix Browser (v2.1.0)</h3>
+                    <h3 className="text-sm font-semibold">Tải bộ cài đặt iMix Browser (v{release.version})</h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Tải trực tiếp phiên bản mới nhất cho máy tính và điện thoại của bạn.
+                      Tải trực tiếp phiên bản mới nhất cho máy tính và điện thoại của bạn. Bản Windows & macOS hỗ trợ tự động nâng cấp khi có bản mới.
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     {[
                       {
                         os: 'Windows (.exe)',
-                        artifact: 'iMix-Browser-Setup-2.1.0.exe',
+                        artifact: release.windowsArtifact,
                         hint: 'Windows 10 / 11 (64-bit) · Tạo sẵn Shortcut & Taskbar',
-                        href: 'https://github.com/taminhnghia/Imix/releases/latest/download/iMix-Browser-Setup-2.1.0.exe',
+                        href: release.windowsExeUrl,
                       },
                       {
                         os: 'macOS (.dmg)',
-                        artifact: 'iMix-Browser-2.1.0-arm64.dmg',
+                        artifact: release.macArmArtifact,
                         hint: 'macOS 12+ · Apple Silicon (M1–M4) & Intel',
-                        href: 'https://github.com/taminhnghia/Imix/releases/latest/download/iMix-Browser-2.1.0-arm64.dmg',
+                        href: release.macArmDmgUrl,
                       },
                       {
                         os: 'Android (.apk)',
-                        artifact: 'iMix-Browser-v2.1.0-Android.apk',
+                        artifact: release.androidArtifact,
                         hint: 'Tải file APK hoặc cài 1 chạm trên Chrome',
-                        href: 'https://github.com/taminhnghia/Imix/releases/latest/download/iMix-Browser-v2.1.0-Android.apk',
+                        href: release.androidApkUrl,
                       },
                       {
                         os: 'iOS / iPad (Safari)',
@@ -1470,7 +1472,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-900 dark:text-white">{pkg.os}</span>
                           <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 text-[10px] font-mono">
-                            v2.1.0
+                            v{release.version}
                           </span>
                         </div>
                         <p className="font-mono text-[11px] text-sky-600 dark:text-sky-400 truncate">

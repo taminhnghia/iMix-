@@ -17,20 +17,13 @@ import {
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { isElectronDesktop } from '../lib/desktopBridge';
 import { ImixLogo, IMIX_WEBSITE_URL } from './ImixLogo';
+import { useLatestImixRelease } from '../lib/releases';
 
 type PlatformTab = 'android' | 'ios' | 'windows' | 'macos';
 
-const APP_VERSION = '2.1.0';
-const GITHUB_DOWNLOAD_BASE = 'https://github.com/taminhnghia/Imix/releases/latest/download';
-const DOWNLOAD_URLS = {
-  windows: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-Setup-${APP_VERSION}.exe`,
-  macArm: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-${APP_VERSION}-arm64.dmg`,
-  macIntel: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-${APP_VERSION}-x64.dmg`,
-  androidApk: `${GITHUB_DOWNLOAD_BASE}/iMix-Browser-v${APP_VERSION}-Android.apk`,
-};
-
 export const InstallAppButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const release = useLatestImixRelease();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<PlatformTab>(() => {
     if (typeof navigator !== 'undefined') {
@@ -111,7 +104,7 @@ export const InstallAppButton: React.FC = () => {
                       Tải iMix Browser
                     </h2>
                     <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 text-[10px] font-mono font-semibold shrink-0">
-                      v{APP_VERSION}
+                      v{release.version}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
@@ -211,17 +204,17 @@ export const InstallAppButton: React.FC = () => {
                     Phiên bản <strong>Windows 10 / 11 (64-bit)</strong> chạy nhân Chromium đầy đủ, mở mượt 100% Facebook, Shopee, Gmail, YouTube, ngân hàng và tự động tạo biểu tượng iMix trên màn hình Desktop & thanh Taskbar.
                   </p>
                   <ol className="space-y-1.5 text-slate-700 dark:text-slate-200 list-decimal pl-4">
-                    <li>Nhấn nút bên dưới để tải file <code className="font-mono text-blue-600 dark:text-sky-400">iMix-Browser-Setup-{APP_VERSION}.exe</code>.</li>
+                    <li>Nhấn nút bên dưới để tải file <code className="font-mono text-blue-600 dark:text-sky-400">{release.windowsArtifact}</code>.</li>
                     <li>Mở file vừa tải về và bấm Cài đặt để hoàn tất trong vài giây.</li>
                     <li>Đăng nhập Google để đồng bộ dấu trang, ghi chú và kho mật khẩu mã hóa.</li>
                   </ol>
                   <a
-                    href={DOWNLOAD_URLS.windows}
+                    href={release.windowsExeUrl}
                     download
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Tải iMix cho Windows (.exe)</span>
+                    <span>Tải iMix cho Windows v{release.version} (.exe)</span>
                   </a>
                 </div>
               )}
@@ -229,7 +222,7 @@ export const InstallAppButton: React.FC = () => {
               {tab === 'macos' && (
                 <div className="space-y-4">
                   <p className="text-slate-600 dark:text-slate-300">
-                    Phiên bản <strong>macOS 12+ (.dmg)</strong> hỗ trợ đầy đủ cả máy Mac <strong>Apple Silicon (M1–M4)</strong> và <strong>Intel</strong>, tích hợp biểu tượng chuẩn macOS trên thanh Dock.
+                    Phiên bản <strong>macOS 12+ (.dmg)</strong> hỗ trợ đầy đủ cả máy Mac <strong>Apple Silicon (M1–M4)</strong> và <strong>Intel</strong>, tích hợp biểu tượng chuẩn macOS trên thanh Dock và tự động nâng cấp phiên bản mới.
                   </p>
                   <ol className="space-y-1.5 text-slate-700 dark:text-slate-200 list-decimal pl-4">
                     <li>Chọn đúng bộ cài theo dòng chip máy Mac của bạn bên dưới.</li>
@@ -238,20 +231,20 @@ export const InstallAppButton: React.FC = () => {
                   </ol>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <a
-                      href={DOWNLOAD_URLS.macArm}
+                      href={release.macArmDmgUrl}
                       download
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
                     >
                       <Download className="w-4 h-4" />
-                      <span>Tải Mac Apple Silicon (.dmg)</span>
+                      <span>Tải Mac Apple Silicon v{release.version} (.dmg)</span>
                     </a>
                     <a
-                      href={DOWNLOAD_URLS.macIntel}
+                      href={release.macIntelDmgUrl}
                       download
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Bản Mac chip Intel (.dmg)</span>
+                      <span>Bản Mac chip Intel v{release.version} (.dmg)</span>
                     </a>
                   </div>
                 </div>
@@ -264,7 +257,7 @@ export const InstallAppButton: React.FC = () => {
                       <p className="text-slate-600 dark:text-slate-300">
                         Tải trực tiếp file cài đặt Android{' '}
                         <code className="font-mono text-emerald-600 dark:text-emerald-400">
-                          iMix-Browser-v{APP_VERSION}-Android.apk
+                          {release.androidArtifact}
                         </code>{' '}
                         hoặc quét mã QR để cài nhanh 1 chạm trên Chrome:
                       </p>
@@ -279,12 +272,12 @@ export const InstallAppButton: React.FC = () => {
                       </ol>
                       <div className="pt-1 flex flex-wrap items-center gap-2">
                         <a
-                          href={DOWNLOAD_URLS.androidApk}
+                          href={release.androidApkUrl}
                           download
                           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          <span>Tải Android (.apk)</span>
+                          <span>Tải Android v{release.version} (.apk)</span>
                         </a>
                         <button
                           type="button"

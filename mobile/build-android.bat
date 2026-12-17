@@ -21,9 +21,9 @@ cd android
 call gradlew.bat assembleDebug
 if errorlevel 1 goto :err
 mkdir "..\release" 2>nul
-copy /Y "app\build\outputs\apk\debug\app-debug.apk" "..\release\iMix-Browser-v2.1.0-Android.apk"
+copy /Y "app\build\outputs\apk\debug\app-debug.apk" "..\release\iMix-Browser-v2.2.0-Android.apk"
 echo.
-echo [THANH CONG] File cai dat Android APK da nam trong: mobile\release\iMix-Browser-v2.1.0-Android.apk
+echo [THANH CONG] File cai dat Android APK da nam trong: mobile\release\iMix-Browser-v2.2.0-Android.apk
 explorer "%~dp0release"
 pause
 exit /b 0

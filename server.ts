@@ -3392,7 +3392,7 @@ export function createApiApp() {
       ok: true,
       app: 'iMix Browser',
       domain: 'imix.asia',
-      version: '2.1.0',
+      version: '2.2.0',
       timestamp: Date.now(),
     });
   });
