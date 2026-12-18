@@ -151,6 +151,23 @@ export interface KairoDesktopBridge {
   // Little Preview quick link overlay
   onLittlePreview?: (callback: (url: string) => void) => () => void;
 
+  // Native clipboard read/write & Omnibox Paste-and-Go
+  readClipboardText?: () => Promise<{ ok: boolean; text: string }>;
+  writeClipboardText?: (text: string) => Promise<{ ok: boolean }>;
+  onPasteAndGo?: (callback: (text: string) => void) => () => void;
+
+  // Default Browser OS registration, Site-as-App windows, & WebView shortcut relay
+  checkDefaultBrowser?: () => Promise<{ ok: boolean; isDefault: boolean }>;
+  setDefaultBrowser?: () => Promise<{ ok: boolean; isDefault: boolean }>;
+  openAppWindow?: (payload: {
+    url: string;
+    title?: string;
+    partition?: string;
+  }) => Promise<{ ok: boolean }>;
+  onShortcut?: (
+    callback: (payload: { action: string; index?: number }) => void
+  ) => () => void;
+
   onOpenTab: (callback: (url: string) => void) => () => void;
   onAdBlocked: (callback: (payload: { count: number; url?: string; delta?: number }) => void) => () => void;
 }
@@ -174,6 +191,8 @@ export interface ElectronWebViewElement extends HTMLElement {
   executeJavaScript: (code: string, userGesture?: boolean) => Promise<unknown>;
   findInPage: (text: string, options?: { forward?: boolean; findNext?: boolean }) => number;
   stopFindInPage: (action: 'clearSelection' | 'keepSelection' | 'activateSelection') => void;
+  setAudioMuted?: (muted: boolean) => void;
+  isAudioMuted?: () => boolean;
   print?: () => void;
   openDevTools?: () => void;
 }
@@ -193,7 +212,20 @@ export function isElectronDesktop(): boolean {
   return Boolean(getDesktopBridge());
 }
 
-export type WebViewCommand = 'back' | 'forward' | 'reload' | 'insertText' | 'print' | 'devtools';
+export type WebViewCommand =
+  | 'back'
+  | 'forward'
+  | 'reload'
+  | 'insertText'
+  | 'print'
+  | 'devtools'
+  | 'mute'
+  | 'unmute'
+  | 'bilingual'
+  | 'mediaControl'
+  | 'autofill'
+  | 'scrollTop'
+  | 'scrollBottom';
 
 export function dispatchWebViewCommand(tabId: string, command: WebViewCommand, payload?: string) {
   window.dispatchEvent(

@@ -93,6 +93,29 @@ contextBridge.exposeInMainWorld('kairoDesktop', {
     return () => ipcRenderer.removeListener('kairo:little-preview', listener);
   },
 
+  // Direct native clipboard read/write & Omnibox Paste-and-Go
+  readClipboardText: () => ipcRenderer.invoke('kairo:clipboard-read-text'),
+  writeClipboardText: (text) => ipcRenderer.invoke('kairo:clipboard-write-text', text),
+  onPasteAndGo: (callback) => {
+    const listener = (_event, text) => {
+      if (typeof text === 'string' && text.trim()) callback(text.trim());
+    };
+    ipcRenderer.on('kairo:paste-and-go', listener);
+    return () => ipcRenderer.removeListener('kairo:paste-and-go', listener);
+  },
+
+  // Default Browser OS registration, Site-as-App windows, & WebView shortcut relay
+  checkDefaultBrowser: () => ipcRenderer.invoke('kairo:default-browser', 'check'),
+  setDefaultBrowser: () => ipcRenderer.invoke('kairo:default-browser', 'set'),
+  openAppWindow: (payload) => ipcRenderer.invoke('kairo:open-app-window', payload),
+  onShortcut: (callback) => {
+    const listener = (_event, payload) => {
+      if (payload && typeof payload.action === 'string') callback(payload);
+    };
+    ipcRenderer.on('kairo:shortcut', listener);
+    return () => ipcRenderer.removeListener('kairo:shortcut', listener);
+  },
+
   onOpenTab: (callback) => {
     const listener = (_event, url) => {
       if (typeof url === 'string') callback(url);

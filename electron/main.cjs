@@ -504,6 +504,15 @@ function configureSession(ses, partitionName) {
   ses.setUserAgent(CHROME_UA);
   attachDownloadManager(ses);
 
+  // Auto-block annoying unsolicited web push notification spam prompts
+  ses.setPermissionRequestHandler((_webContents, permission, callback) => {
+    if (permission === 'notifications' && currentAdBlockLevel !== 'off') {
+      callback(false);
+      return;
+    }
+    callback(true);
+  });
+
   ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
     if (details.resourceType === 'mainFrame') {
       callback({ cancel: false });
@@ -1009,6 +1018,60 @@ function createMainWindow(startUrl, options = {}) {
     }
   });
 
+  // Native Right-Click Context Menu for Host BrowserWindow (Omnibox & App UI inputs)
+  win.webContents.on('context-menu', (_e, params) => {
+    const clipboardText = (clipboard.readText() || '').trim();
+    const selectedText = (params.selectionText || '').trim();
+    const template = [];
+
+    if (params.isEditable) {
+      template.push(
+        { label: 'Hoàn tác', role: 'undo', enabled: params.editFlags.canUndo },
+        { label: 'Làm lại', role: 'redo', enabled: params.editFlags.canRedo },
+        { type: 'separator' },
+        { label: 'Cắt', role: 'cut', enabled: params.editFlags.canCut },
+        { label: 'Sao chép', role: 'copy', enabled: params.editFlags.canCopy },
+        {
+          label: 'Dán',
+          enabled: Boolean(clipboardText) || params.editFlags.canPaste,
+          click: () => {
+            try {
+              win.webContents.paste();
+            } catch {
+              // ignore
+            }
+          },
+        }
+      );
+
+      if (clipboardText) {
+        const preview = clipboardText.length > 36 ? `${clipboardText.slice(0, 36)}…` : clipboardText;
+        template.push({
+          label: `Dán và đi tới “${preview}”`,
+          click: () => {
+            if (!win.isDestroyed()) {
+              win.webContents.send('kairo:paste-and-go', clipboardText);
+            }
+          },
+        });
+      }
+
+      template.push(
+        { type: 'separator' },
+        { label: 'Chọn tất cả', role: 'selectAll' }
+      );
+    } else if (selectedText) {
+      template.push({
+        label: 'Sao chép',
+        click: () => clipboard.writeText(selectedText),
+      });
+    }
+
+    if (template.length > 0) {
+      Menu.buildFromTemplate(template).popup({ window: win });
+    }
+  });
+
   win.webContents.setUserAgent(CHROME_UA);
   const loadTarget =
     options.label && startUrl
@@ -1045,6 +1108,72 @@ app.on('web-contents-created', (_event, contents) => {
       (contents.session === session.fromPartition('kairo-incognito')
         ? 'kairo-incognito'
         : 'persist:kairo-personal');
+
+    // Relay core browser shortcuts from focused <webview> back to the host window so webpages never swallow them
+    contents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      const mod = process.platform === 'darwin' ? input.meta : input.control;
+      const key = (input.key || '').toLowerCase();
+
+      if (key === 'f5') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'reload' });
+        return;
+      }
+      if (input.alt && !mod && (key === 'arrowleft' || key === 'arrowright')) {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: key === 'arrowleft' ? 'back' : 'forward' });
+        return;
+      }
+      if (!mod) return;
+
+      if (key === 'tab') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: input.shift ? 'prev-tab' : 'next-tab' });
+      } else if (!input.shift && /^[1-9]$/.test(key)) {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'goto-tab', index: Number(key) - 1 });
+      } else if (!input.shift && key === 't') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'new-tab' });
+      } else if (input.shift && key === 't') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'reopen-tab' });
+      } else if (!input.shift && key === 'w') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'close-tab' });
+      } else if (!input.shift && key === 'l') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'focus-omnibox' });
+      } else if (input.shift && key === 'l') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'lock-pin' });
+      } else if (!input.shift && key === 'k') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'command-palette' });
+      } else if (!input.shift && key === 'r') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'reload' });
+      } else if (!input.shift && key === 'd') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'bookmark' });
+      } else if (!input.shift && key === 'h') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'history' });
+      } else if (!input.shift && key === 'j') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'downloads' });
+      } else if (!input.shift && (key === '=' || key === '+')) {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'zoom-in' });
+      } else if (!input.shift && key === '-') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'zoom-out' });
+      } else if (!input.shift && key === '0') {
+        event.preventDefault();
+        sendToMain('kairo:shortcut', { action: 'zoom-reset' });
+      }
+    });
 
     contents.setWindowOpenHandler(({ url, disposition }) => {
       // Allow OAuth popups (including about:blank -> Google/OpenAI/Facebook/Zalo popups) preserving window.opener!
@@ -1629,6 +1758,86 @@ ipcMain.handle('kairo:save-image-dataurl', async (_event, payload) => {
   }
 });
 
+// Direct Clipboard Read/Write IPC (guarantees reliable external paste on Windows & macOS)
+ipcMain.handle('kairo:clipboard-read-text', () => {
+  try {
+    return { ok: true, text: clipboard.readText() || '' };
+  } catch {
+    return { ok: false, text: '' };
+  }
+});
+
+ipcMain.handle('kairo:clipboard-write-text', (_event, text) => {
+  try {
+    if (typeof text === 'string') {
+      clipboard.writeText(text);
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+});
+
+// Default Browser check / OS registration
+ipcMain.handle('kairo:default-browser', async (_event, action) => {
+  try {
+    if (action === 'set') {
+      app.setAsDefaultProtocolClient('http');
+      app.setAsDefaultProtocolClient('https');
+      if (process.platform === 'win32') {
+        await shell.openExternal('ms-settings:defaultapps').catch(() => {});
+      } else if (process.platform === 'darwin') {
+        await shell
+          .openExternal('x-apple.systempreferences:com.apple.Desktop-Settings.extension')
+          .catch(() => {});
+      }
+    }
+    const isDefault =
+      app.isDefaultProtocolClient('http') || app.isDefaultProtocolClient('https');
+    return { ok: true, isDefault };
+  } catch {
+    return { ok: false, isDefault: false };
+  }
+});
+
+// Site-as-App standalone frameless-like minimal window (VinaOffice, NexoERP, ViecAI, Zalo, etc.)
+ipcMain.handle('kairo:open-app-window', (_event, payload) => {
+  const rawUrl = payload?.url;
+  if (typeof rawUrl !== 'string' || !/^https?:\/\//i.test(rawUrl)) {
+    return { ok: false };
+  }
+  try {
+    const title = typeof payload?.title === 'string' && payload.title.trim()
+      ? payload.title.trim()
+      : new URL(rawUrl).hostname;
+    const partition =
+      typeof payload?.partition === 'string' && /^persist:kairo-[a-z0-9_-]{1,48}$/i.test(payload.partition)
+        ? payload.partition
+        : 'persist:kairo-personal';
+    const appIcon = loadAppNativeIcon(process.platform === 'win32');
+    const appWin = new BrowserWindow({
+      width: 1220,
+      height: 820,
+      minWidth: 760,
+      minHeight: 520,
+      title: `${title} — iMix App`,
+      icon: appIcon,
+      autoHideMenuBar: true,
+      backgroundColor: '#FFFFFF',
+      webPreferences: {
+        partition,
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    appWin.webContents.setUserAgent(CHROME_UA);
+    appWin.loadURL(rawUrl, { userAgent: CHROME_UA });
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+});
+
 // Auto-Updater IPC handlers
 ipcMain.handle('kairo:check-update', async () => runUpdateCheck());
 ipcMain.handle('kairo:install-update', async () => {
@@ -1731,6 +1940,9 @@ app.whenReady().then(async () => {
     'https://roarcoffee.vn',
     'https://vinaoffice.asia',
     'https://nexoerp.asia',
+    'https://viecai.asia',
+    'https://hochanh.asia',
+    'https://vista24.asia',
     'https://www.google.com',
   ]) {
     try {
@@ -1740,11 +1952,70 @@ app.whenReady().then(async () => {
     }
   }
 
+  // Register standard Application Edit menu so Cmd+V/Ctrl+V, Copy, Cut, Select All work natively on macOS & Windows
+  const appMenuTemplate = [
+    ...(process.platform === 'darwin'
+      ? [
+          {
+            label: app.name || 'iMix Browser',
+            submenu: [
+              { role: 'about', label: 'Giới thiệu iMix Browser' },
+              { type: 'separator' },
+              { role: 'hide', label: 'Ẩn iMix Browser' },
+              { role: 'hideOthers', label: 'Ẩn các ứng dụng khác' },
+              { role: 'unhide', label: 'Hiện tất cả' },
+              { type: 'separator' },
+              { role: 'quit', label: 'Thoát iMix Browser' },
+            ],
+          },
+        ]
+      : []),
+    {
+      label: 'Chỉnh sửa',
+      submenu: [
+        { label: 'Hoàn tác', role: 'undo' },
+        { label: 'Làm lại', role: 'redo' },
+        { type: 'separator' },
+        { label: 'Cắt', role: 'cut' },
+        { label: 'Sao chép', role: 'copy' },
+        { label: 'Dán', role: 'paste' },
+        { label: 'Dán khớp định dạng', role: 'pasteAndMatchStyle' },
+        { label: 'Xóa', role: 'delete' },
+        { label: 'Chọn tất cả', role: 'selectAll' },
+      ],
+    },
+    ...(process.platform === 'darwin'
+      ? [
+          {
+            label: 'Cửa sổ',
+            submenu: [
+              { role: 'minimize', label: 'Thu nhỏ' },
+              { role: 'zoom', label: 'Phóng to' },
+              { role: 'close', label: 'Đóng cửa sổ' },
+            ],
+          },
+        ]
+      : []),
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate));
+
   setupAutoUpdater();
   const startUrl = await resolveStartUrl();
   lastResolvedStartUrl = startUrl;
   setupDesktopShellIcons(startUrl);
-  createMainWindow(startUrl);
+  const firstWin = createMainWindow(startUrl);
+
+  // Open external URL passed as startup argument (e.g. clicked from Zalo/Email when iMix is default browser)
+  const initialExternalUrl = process.argv.find((arg) => /^https?:\/\//i.test(arg));
+  if (initialExternalUrl && firstWin && !firstWin.isDestroyed()) {
+    firstWin.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        if (!firstWin.isDestroyed()) {
+          firstWin.webContents.send('kairo:open-tab', initialExternalUrl);
+        }
+      }, 650);
+    });
+  }
 
   if (app.isPackaged) {
     setTimeout(() => {
@@ -1754,6 +2025,13 @@ app.whenReady().then(async () => {
       runUpdateCheck().catch(() => {});
     }, 4 * 60 * 60 * 1000);
   }
+
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    if (/^https?:\/\//i.test(url)) {
+      sendToMain('kairo:open-tab', url);
+    }
+  });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -1771,13 +2049,24 @@ if (!gotSingleInstanceLock) {
       createMainWindow(lastResolvedStartUrl);
       return;
     }
+    const externalUrl = commandLine.find((arg) => /^https?:\/\//i.test(arg));
     const existing = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
     if (existing) {
       if (existing.isMinimized()) existing.restore();
       existing.show();
       existing.focus();
+      if (externalUrl) {
+        existing.webContents.send('kairo:open-tab', externalUrl);
+      }
     } else if (lastResolvedStartUrl) {
-      createMainWindow(lastResolvedStartUrl);
+      const win = createMainWindow(lastResolvedStartUrl);
+      if (externalUrl && win && !win.isDestroyed()) {
+        win.webContents.once('did-finish-load', () => {
+          setTimeout(() => {
+            if (!win.isDestroyed()) win.webContents.send('kairo:open-tab', externalUrl);
+          }, 650);
+        });
+      }
     }
   });
 }

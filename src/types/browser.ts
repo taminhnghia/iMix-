@@ -17,6 +17,7 @@ export type SidePanelMode =
   | 'reading'
   | 'sessions'
   | 'tools'
+  | 'writer'
   | 'notes'
   | 'bookmarks'
   | 'history'
@@ -215,6 +216,7 @@ export interface PageContent {
 export interface BrowserTab {
   id: string;
   workspaceId: WorkspaceId;
+  sessionContainerId?: 'default' | 'work' | 'personal2' | 'client' | 'sandbox';
   groupId?: string | null;
   title: string;
   url: string;
@@ -222,6 +224,8 @@ export interface BrowserTab {
   isIncognito: boolean;
   isPinned: boolean;
   isSleeping: boolean;
+  isAudible?: boolean;
+  isMuted?: boolean;
   renderMode: RenderMode;
   isLoading: boolean;
   error: string | null;

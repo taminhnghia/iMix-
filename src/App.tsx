@@ -4,17 +4,18 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
-  BookOpen,
-  Camera,
+  Calculator,
   Clapperboard,
+  ClipboardPaste,
   Columns2,
   Copy,
   Download,
-  ExternalLink,
   EyeOff,
   FolderKanban,
+  GraduationCap,
   Home,
   KeyRound,
+  Layers,
   Link2,
   Lock,
   Minimize2,
@@ -23,17 +24,21 @@ import {
   MoreVertical,
   Pin,
   Plus,
-  Radio,
   RefreshCw,
   RotateCcw,
   Route,
   Search,
+  Shield,
   ShieldCheck,
   Sparkles,
   Square,
   Star,
+  Sun,
   Tag,
+  Volume2,
+  VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   BrowserTab,
@@ -73,6 +78,10 @@ import {
   saveBrowserPin,
   StoredPinLock,
 } from './lib/pinLock';
+import {
+  evaluateOmniboxInstant,
+  fetchOmniboxSuggestions,
+} from './lib/smartOmnibox';
 import { useCloudSync } from './hooks/useCloudSync';
 import { WebViewport } from './components/WebViewport';
 import { SidePanels } from './components/SidePanels';
@@ -85,7 +94,67 @@ import { InstallAppButton, OfflineIndicator } from './components/InstallAppModal
 import { DownloadTray } from './components/DownloadTray';
 import { ScreenshotModal } from './components/ScreenshotModal';
 import { QuickTranslateModal } from './components/QuickTranslateModal';
+import { FlashcardsModal } from './components/FlashcardsModal';
+import {
+  SelectionSmartPopup,
+  type TextSelectionPayload,
+} from './components/SelectionSmartPopup';
 import { MiniAppSidebar, type MiniAppId } from './components/MiniAppSidebar';
+import {
+  loadFlashcards,
+  loadFlashcardStreak,
+  rateFlashcard,
+  recordFlashcardStudy,
+  saveFlashcards,
+  type FlashcardDeck,
+  type FlashcardItem,
+  type FlashcardRating,
+  type FlashcardStreak,
+} from './lib/flashcards';
+import {
+  isEyeCareActiveNow,
+  loadEyeCareConfig,
+  saveEyeCareConfig,
+  type EyeCareConfig,
+} from './lib/eyeCare';
+import {
+  getSessionContainer,
+  resolveTabPartition,
+  type SessionContainerId,
+} from './lib/sessions';
+import {
+  loadFocusShield,
+  matchBlockedDomain,
+  saveFocusShield,
+  type FocusShieldConfig,
+} from './lib/focusShield';
+import { PageExtractorModal } from './components/PageExtractorModal';
+import { MorningBriefingModal } from './components/MorningBriefingModal';
+import { ScreenTimeModal } from './components/ScreenTimeModal';
+import {
+  addScreenTimeSeconds,
+  classifyDomain,
+  computeDayBreakdown,
+  getTodayStamp,
+  loadScreenTime,
+  saveScreenTime,
+  type ScreenTimeStore,
+} from './lib/screenTime';
+import { AutofillVaultModal } from './components/AutofillVaultModal';
+import {
+  formatInvoiceBlock,
+  loadAutofillProfiles,
+  saveAutofillProfiles,
+  type AutofillProfile,
+} from './lib/autofillVault';
+import { MouseGestureOverlay } from './components/MouseGestureOverlay';
+import {
+  loadMouseGesturesEnabled,
+  matchGestureCode,
+  saveMouseGesturesEnabled,
+  type GestureActionId,
+} from './lib/mouseGestures';
+import type { MediaControlPayload } from './components/MiniToolsPanel';
 import { ProfileHubPopover } from './components/ProfileHubPopover';
 import { BrowserMenuPopover } from './components/BrowserMenuPopover';
 import {
@@ -334,11 +403,16 @@ export default function App() {
   const [screenshotDataUrl, setScreenshotDataUrl] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [quickTranslateText, setQuickTranslateText] = useState<string | null>(null);
-  const [miniAppRailVisible, setMiniAppRailVisible] = useState(true);
+  const [miniAppRailVisible, setMiniAppRailVisible] = useState(false);
   const [activeMiniApp, setActiveMiniApp] = useState<MiniAppId | null>(null);
   const [isWindowMaximized, setIsWindowMaximized] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<DesktopUpdateStatus | null>(null);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [quickToast, setQuickToast] = useState<string | null>(null);
+  const [omniboxContextMenu, setOmniboxContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const pasteEventFiredRef = useRef(false);
+  const justFocusedOmniboxRef = useRef(false);
+  const quickToastTimerRef = useRef<number | null>(null);
 
   // Profiles, Compact Menu, Chrome-Style Settings & Taskbar Window Annotation State
   const [profiles, setProfiles] = useState<BrowserProfile[]>(() => loadProfiles());
@@ -471,6 +545,38 @@ export default function App() {
     x: number;
     y: number;
   } | null>(null);
+  const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
+  const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
+  const [hoveredTabPreview, setHoveredTabPreview] = useState<{
+    tabId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const hoverPreviewTimerRef = useRef<number | null>(null);
+  const [liveSearchSuggestions, setLiveSearchSuggestions] = useState<string[]>([]);
+  const [flashcards, setFlashcards] = useState<FlashcardItem[]>(() => loadFlashcards());
+  const [flashcardStreak, setFlashcardStreak] = useState<FlashcardStreak>(() =>
+    loadFlashcardStreak()
+  );
+  const [flashcardsOpen, setFlashcardsOpen] = useState(false);
+  const [eyeCare, setEyeCare] = useState<EyeCareConfig>(() => loadEyeCareConfig());
+  const [eyeCareNowTick, setEyeCareNowTick] = useState(() => Date.now());
+  const [smartSelection, setSmartSelection] = useState<TextSelectionPayload | null>(null);
+  const [pageExtractorOpen, setPageExtractorOpen] = useState(false);
+  const [focusShield, setFocusShield] = useState<FocusShieldConfig>(() => loadFocusShield());
+  const [eyeBreakOpen, setEyeBreakOpen] = useState(false);
+  const [pinSetupOpen, setPinSetupOpen] = useState(false);
+  const [morningBriefingOpen, setMorningBriefingOpen] = useState(false);
+  const [screenTimeOpen, setScreenTimeOpen] = useState(false);
+  const [screenTime, setScreenTime] = useState<ScreenTimeStore>(() => loadScreenTime());
+  const [entLimitDismissedDate, setEntLimitDismissedDate] = useState<string | null>(null);
+  const [autofillVaultOpen, setAutofillVaultOpen] = useState(false);
+  const [autofillProfiles, setAutofillProfiles] = useState<AutofillProfile[]>(() =>
+    loadAutofillProfiles()
+  );
+  const [mouseGesturesEnabled, setMouseGesturesEnabled] = useState<boolean>(() =>
+    loadMouseGesturesEnabled()
+  );
   const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null);
 
   const [tabGroups, setTabGroups] = useState<TabGroup[]>([]);
@@ -545,6 +651,73 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(SESSIONS_LOCAL_KEY, JSON.stringify(sessions));
   }, [sessions]);
+
+  useEffect(() => {
+    saveFlashcards(flashcards);
+  }, [flashcards]);
+
+  useEffect(() => {
+    saveEyeCareConfig(eyeCare);
+  }, [eyeCare]);
+
+  useEffect(() => {
+    saveFocusShield(focusShield);
+  }, [focusShield]);
+
+  useEffect(() => {
+    saveAutofillProfiles(autofillProfiles);
+  }, [autofillProfiles]);
+
+  useEffect(() => {
+    saveMouseGesturesEnabled(mouseGesturesEnabled);
+  }, [mouseGesturesEnabled]);
+
+  useEffect(() => {
+    saveScreenTime(screenTime);
+  }, [screenTime]);
+
+  // 20-20-20 Eye-Break gentle reminder every 20 minutes when enabled
+  useEffect(() => {
+    if (!focusShield.eyeBreak202020) {
+      setEyeBreakOpen(false);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setEyeBreakOpen(true);
+    }, 20 * 60_000);
+    return () => window.clearInterval(id);
+  }, [focusShield.eyeBreak202020]);
+
+  // Re-evaluate Eye-Care 19h-6h schedule every 60 seconds
+  useEffect(() => {
+    if (eyeCare.mode !== 'schedule') return;
+    const id = window.setInterval(() => setEyeCareNowTick(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, [eyeCare.mode]);
+
+  // Host-page text selection listener (for Web-mode Reader/Clean/Search pages)
+  useEffect(() => {
+    const onMouseUp = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !mainViewportRef.current?.contains(target)) return;
+      if (target.closest('input, textarea, button, [contenteditable="true"]')) return;
+      window.setTimeout(() => {
+        const text = (window.getSelection?.()?.toString() || '').trim();
+        if (text.length >= 2 && text.length <= 360) {
+          setSmartSelection({ text, x: e.clientX, y: e.clientY });
+        }
+      }, 20);
+    };
+    const onMouseDown = () => {
+      setSmartSelection(null);
+    };
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('mousedown', onMouseDown);
+    return () => {
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('mousedown', onMouseDown);
+    };
+  }, []);
 
   useEffect(() => {
     saveProfiles(profiles);
@@ -692,6 +865,21 @@ export default function App() {
     document.documentElement.classList.toggle('battery-saver', settings.batterySaver);
   }, [settings.batterySaver]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('lite-mode', Boolean(settings.liteMode));
+  }, [settings.liteMode]);
+
+  const showQuickToast = useCallback((message: string) => {
+    setQuickToast(message);
+    if (quickToastTimerRef.current) {
+      window.clearTimeout(quickToastTimerRef.current);
+    }
+    quickToastTimerRef.current = window.setTimeout(() => {
+      setQuickToast(null);
+      quickToastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
   const workspaceTabs = useMemo(
     () => tabs.filter((t) => t.workspaceId === workspaceId),
     [tabs, workspaceId]
@@ -747,13 +935,15 @@ export default function App() {
     }
   }, [windowLabel, windowLabelColor, activeTab?.title, activeProfile.id, activeProfile.name, activeProfile.color]);
 
-  // Auto-hibernation timer for inactive background tabs
+  // Auto-hibernation timer for inactive background tabs (aggressive in Lite Mode or Battery Saver)
   useEffect(() => {
     const interval = window.setInterval(() => {
-      const thresholdMs =
-        (settings.batterySaver
+      const baseMinutes = settings.liteMode
+        ? Math.max(1, Math.min(2, settings.sleepAfterMinutes / 2))
+        : settings.batterySaver
           ? Math.max(1, settings.sleepAfterMinutes / 2)
-          : settings.sleepAfterMinutes) * 60_000;
+          : settings.sleepAfterMinutes;
+      const thresholdMs = baseMinutes * 60_000;
       const now = Date.now();
       setTabs((prev) =>
         prev.map((tab) => {
@@ -774,7 +964,7 @@ export default function App() {
       );
     }, 30_000);
     return () => window.clearInterval(interval);
-  }, [activeTab.id, splitTabId, settings.batterySaver, settings.sleepAfterMinutes]);
+  }, [activeTab.id, splitTabId, settings.batterySaver, settings.liteMode, settings.sleepAfterMinutes]);
 
   // Sync device session metadata when active tab changes (never incognito)
   useEffect(() => {
@@ -826,6 +1016,11 @@ export default function App() {
     ]
   );
 
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const workspaceIdRef = useRef(workspaceId);
+  workspaceIdRef.current = workspaceId;
+
   // Core Fast Navigation Engine (Stale-While-Revalidate instant cache + Lite Mode + Per-Site Rules)
   const navigateTab = useCallback(
     async (
@@ -869,6 +1064,49 @@ export default function App() {
       }
 
       const normalized = normalizeOmniboxInput(rawInput);
+
+      // Duplicate Tab Guard: jump straight to an existing open tab with the exact same URL instead of duplicating
+      if (normalized.type === 'url' && pushHistory && !options?.bypassCache) {
+        const canon = (u: string) => {
+          try {
+            const p = new URL(u);
+            return `${p.hostname.replace(/^www\./, '').toLowerCase()}${p.pathname.replace(/\/+$/, '')}${p.search}`;
+          } catch {
+            return u.trim().toLowerCase();
+          }
+        };
+        const currentTabs = tabsRef.current;
+        const currentWs = workspaceIdRef.current;
+        const targetCanon = canon(normalized.target);
+        const existingTab = currentTabs.find(
+          (t) =>
+            t.id !== tabId &&
+            t.workspaceId === currentWs &&
+            /^https?:\/\//i.test(t.url) &&
+            canon(t.url) === targetCanon
+        );
+        if (existingTab) {
+          const originTab = currentTabs.find((t) => t.id === tabId);
+          setActiveTabId(existingTab.id);
+          setTabs((prev) => {
+            const woke = prev.map((t) =>
+              t.id === existingTab.id ? { ...t, isSleeping: false, lastActiveAt: Date.now() } : t
+            );
+            if (
+              originTab &&
+              !originTab.isPinned &&
+              (originTab.url === 'imix://newtab' || originTab.url === 'kairo://newtab') &&
+              woke.filter((t) => t.workspaceId === currentWs).length > 1
+            ) {
+              return woke.filter((t) => t.id !== tabId);
+            }
+            return woke;
+          });
+          setQuickToast('Đã chuyển sang tab đang mở (chống mở trùng)');
+          window.setTimeout(() => setQuickToast(null), 2200);
+          return;
+        }
+      }
 
       const targetDomain = normalized.type === 'url' ? extractDomain(normalized.target) : '';
 
@@ -1561,17 +1799,41 @@ export default function App() {
   }, [activeTab.id, splitTabId]);
 
   const sleepBackgroundTabs = useCallback(() => {
+    let sleptCount = 0;
     setTabs((prev) =>
-      prev.map((t) =>
-        t.id !== activeTab.id &&
-        t.id !== splitTabId &&
-        t.url !== 'imix://newtab' &&
-        t.url !== 'kairo://newtab'
-          ? { ...t, isSleeping: true }
-          : t
-      )
+      prev.map((t) => {
+        if (
+          t.id !== activeTab.id &&
+          t.id !== splitTabId &&
+          !t.isSleeping &&
+          t.url !== 'imix://newtab' &&
+          t.url !== 'kairo://newtab'
+        ) {
+          sleptCount += 1;
+          return { ...t, isSleeping: true };
+        }
+        return t;
+      })
     );
+    return sleptCount;
   }, [activeTab.id, splitTabId]);
+
+  const handleToggleLiteMode = useCallback(() => {
+    const next = !settings.liteMode;
+    cloud.updateSettings({ liteMode: next });
+    if (next) {
+      const slept = sleepBackgroundTabs();
+      setMiniAppRailVisible(false);
+      setActiveMiniApp(null);
+      showQuickToast(
+        slept > 0
+          ? `Đã bật Chế độ Siêu nhẹ — Ngủ đông ${slept} tab nền & tối ưu tốc độ`
+          : 'Đã bật Chế độ Siêu nhẹ — Tối ưu RAM & tốc độ duyệt web'
+      );
+    } else {
+      showQuickToast('Đã tắt Chế độ Siêu nhẹ');
+    }
+  }, [settings.liteMode, cloud.updateSettings, sleepBackgroundTabs, showQuickToast]);
 
   const toggleTabSleep = useCallback((tabId: string) => {
     setTabs((prev) =>
@@ -1621,7 +1883,13 @@ export default function App() {
   const syncDesktopTabMeta = useCallback(
     (
       tabId: string,
-      patch: { url?: string; title?: string; faviconUrl?: string; isLoading?: boolean }
+      patch: {
+        url?: string;
+        title?: string;
+        faviconUrl?: string;
+        isLoading?: boolean;
+        isAudible?: boolean;
+      }
     ) => {
       setTabs((prev) => {
         const target = prev.find((t) => t.id === tabId);
@@ -1630,12 +1898,14 @@ export default function App() {
         const nextTitle = patch.title || target.title;
         const nextFavicon = patch.faviconUrl || target.faviconUrl;
         const nextLoading = patch.isLoading ?? target.isLoading;
+        const nextAudible = patch.isAudible ?? target.isAudible;
         const historyChanged = Boolean(patch.url && patch.url !== target.historyStack[target.historyIndex]);
         if (
           nextUrl === target.url &&
           nextTitle === target.title &&
           nextFavicon === target.faviconUrl &&
           nextLoading === target.isLoading &&
+          nextAudible === target.isAudible &&
           !historyChanged
         ) {
           return prev;
@@ -1652,6 +1922,7 @@ export default function App() {
             title: nextTitle,
             faviconUrl: nextFavicon,
             isLoading: nextLoading,
+            isAudible: nextAudible,
             historyStack: nextStack,
             historyIndex: nextIndex,
           };
@@ -1661,12 +1932,23 @@ export default function App() {
     []
   );
 
-  // Electron Desktop: sync AdBlock level, handle <webview> target="_blank" new tabs & live blocked counter
+  const getEffectiveAdBlockLevel = useCallback(
+    (url: string) => {
+      if (!/^https?:\/\//i.test(url)) return settings.adBlockLevel;
+      const domain = extractDomain(url);
+      const override = siteRules[domain]?.adBlockLevel;
+      return override ?? settings.adBlockLevel;
+    },
+    [settings.adBlockLevel, siteRules]
+  );
+
+  // Electron Desktop: sync effective per-site/global AdBlock level
   useEffect(() => {
     const desktop = getDesktopBridge();
     if (!desktop) return;
-    void desktop.setAdBlockLevel(settings.adBlockLevel);
-  }, [settings.adBlockLevel]);
+    const activeUrl = tabs.find((t) => t.id === activeTabId)?.url || '';
+    void desktop.setAdBlockLevel(getEffectiveAdBlockLevel(activeUrl));
+  }, [activeTabId, tabs, getEffectiveAdBlockLevel]);
 
   useEffect(() => {
     const desktop = getDesktopBridge();
@@ -1703,7 +1985,11 @@ export default function App() {
     });
     const unsubUpdate = desktop.onUpdateStatus?.((status) => {
       setUpdateStatus(status);
-      if (status.status === 'downloaded' || status.status === 'release-available') {
+      if (
+        status.status === 'downloading' ||
+        status.status === 'downloaded' ||
+        status.status === 'release-available'
+      ) {
         setUpdateBannerDismissed(false);
       }
     });
@@ -1728,6 +2014,17 @@ export default function App() {
     const unsubPreview = desktop.onLittlePreview?.((previewUrl) => {
       setLittlePreviewUrl(previewUrl);
     });
+    const unsubPasteAndGo = desktop.onPasteAndGo?.((pastedText) => {
+      const clean = pastedText.replace(/[\r\n]+/g, ' ').trim();
+      if (!clean) return;
+      setAddressInput(clean);
+      setOmniboxFocused(false);
+      void navigateTab(activeTabId, clean);
+      omniboxRef.current?.blur();
+    });
+    const unsubShortcut = desktop.onShortcut?.((payload) => {
+      shortcutHandlerRef.current?.(payload.action, payload.index);
+    });
     void desktop.windowControl?.('isMaximized').then((res) => {
       if (res && typeof res.isMaximized === 'boolean') setIsWindowMaximized(res.isMaximized);
     });
@@ -1741,6 +2038,8 @@ export default function App() {
       unsubUpdate?.();
       unsubMedia?.();
       unsubPreview?.();
+      unsubPasteAndGo?.();
+      unsubShortcut?.();
     };
   }, [workspaceId, activeTabId, navigateTab]);
 
@@ -2019,9 +2318,16 @@ export default function App() {
     if (storedPin) {
       setIsBrowserLocked(true);
     } else {
-      setSidePanel('shield');
+      setPinSetupOpen(true);
     }
   }, [storedPin]);
+
+  const handleQuickCreateAndLock = useCallback(async (pin: string) => {
+    const saved = await saveBrowserPin(pin);
+    setStoredPin(saved);
+    setPinSetupOpen(false);
+    setIsBrowserLocked(true);
+  }, []);
 
   useEffect(() => {
     try {
@@ -2384,6 +2690,7 @@ export default function App() {
         startupUrls={startupUrls}
         initialSection={settingsInitialSection}
         routingRules={routingRules}
+        bookmarks={cloud.bookmarks}
         onUpdateSettings={cloud.updateSettings}
         onSetMiniAppRailVisible={setMiniAppRailVisible}
         onSetSearchEngine={setSearchEngine}
@@ -2413,6 +2720,7 @@ export default function App() {
       cloud.user,
       cloud.syncStatus,
       cloud.devices,
+      cloud.bookmarks,
       cloud.totalAdsBlocked,
       cloud.updateSettings,
       cloud.signInWithGoogle,
@@ -2506,13 +2814,16 @@ export default function App() {
   };
   reloadTabRef.current = reloadTab;
 
-  // Close tab context menu on any outside click
+  // Close context menus on any outside click
   useEffect(() => {
-    if (!tabContextMenu) return;
-    const dismiss = () => setTabContextMenu(null);
+    if (!tabContextMenu && !omniboxContextMenu) return;
+    const dismiss = () => {
+      setTabContextMenu(null);
+      setOmniboxContextMenu(null);
+    };
     window.addEventListener('click', dismiss);
     return () => window.removeEventListener('click', dismiss);
-  }, [tabContextMenu]);
+  }, [tabContextMenu, omniboxContextMenu]);
 
   // Smooth draggable Split View divider
   useEffect(() => {
@@ -2583,13 +2894,468 @@ export default function App() {
     }
   }, []);
 
-  // Global keyboard shortcuts (including Ctrl+Shift+T & Desktop Ctrl+T / Ctrl+W / Ctrl+L / Ctrl+Shift+S)
+  const toggleTabMute = useCallback(
+    (tabId: string) => {
+      const target = tabs.find((t) => t.id === tabId);
+      if (!target) return;
+      const nextMuted = !Boolean(target.isMuted);
+      setTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, isMuted: nextMuted } : t)));
+      if (isElectronDesktop()) {
+        dispatchWebViewCommand(tabId, nextMuted ? 'mute' : 'unmute');
+      }
+      showQuickToast(nextMuted ? `Đã tắt tiếng tab "${target.title}"` : `Đã bật tiếng tab "${target.title}"`);
+    },
+    [tabs, showQuickToast]
+  );
+
+  // Passive Screen Time Analytics ticker (5-second resolution while browser window is visible)
+  useEffect(() => {
+    if (showLanding || isBrowserLocked || activeTab.isIncognito) return;
+    if (!/^https?:\/\//i.test(activeTab.url)) return;
+    const domain = extractDomain(activeTab.url);
+    if (!domain) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      setScreenTime((prev) => addScreenTimeSeconds(prev, domain, 5));
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [showLanding, isBrowserLocked, activeTab.isIncognito, activeTab.url]);
+
+  const handleSaveAutofillProfile = useCallback(
+    (profile: AutofillProfile) => {
+      setAutofillProfiles((prev) => {
+        const exists = prev.some((p) => p.id === profile.id);
+        return exists ? prev.map((p) => (p.id === profile.id ? profile : p)) : [profile, ...prev];
+      });
+      showQuickToast(`Đã lưu hồ sơ "${profile.label}"`);
+    },
+    [showQuickToast]
+  );
+
+  const handleDeleteAutofillProfile = useCallback((id: string) => {
+    setAutofillProfiles((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+
+  const handleAutoFillPage = useCallback(
+    (profile: AutofillProfile) => {
+      if (isElectronDesktop() && /^https?:\/\//i.test(activeTab.url)) {
+        dispatchWebViewCommand(activeTab.id, 'autofill', JSON.stringify(profile));
+        showQuickToast(`Đã điền nhanh hồ sơ "${profile.label}" vào biểu mẫu trang!`);
+      } else {
+        navigator.clipboard?.writeText(formatInvoiceBlock(profile)).catch(() => {});
+        showQuickToast(`Đã sao chép trọn bộ "${profile.label}" — nhấn Ctrl+V để dán`);
+      }
+    },
+    [activeTab.id, activeTab.url, showQuickToast]
+  );
+
+  const handleMouseGestureAction = useCallback(
+    (action: GestureActionId) => {
+      if (action === 'back') {
+        goBack();
+      } else if (action === 'forward') {
+        goForward();
+      } else if (action === 'close-tab') {
+        closeTab(activeTab.id);
+      } else if (action === 'new-tab') {
+        const nextTab = createInitialTab(workspaceId, false);
+        setTabs((prev) => [...prev, nextTab]);
+        setActiveTabId(nextTab.id);
+        showQuickToast('Cử chỉ chuột: Mở Tab mới');
+      } else if (action === 'reload') {
+        reloadTab(activeTab.id);
+        showQuickToast('Cử chỉ chuột: Tải lại trang');
+      } else if (action === 'scroll-top') {
+        if (isElectronDesktop() && /^https?:\/\//i.test(activeTab.url)) {
+          dispatchWebViewCommand(activeTab.id, 'scrollTop');
+        } else {
+          mainViewportRef.current?.querySelectorAll('*').forEach((el) => {
+            if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        }
+      } else if (action === 'scroll-bottom') {
+        if (isElectronDesktop() && /^https?:\/\//i.test(activeTab.url)) {
+          dispatchWebViewCommand(activeTab.id, 'scrollBottom');
+        } else {
+          mainViewportRef.current?.querySelectorAll('*').forEach((el) => {
+            if (el.scrollHeight > el.clientHeight + 20) {
+              el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+            }
+          });
+        }
+      }
+    },
+    [activeTab.id, activeTab.url, closeTab, goBack, goForward, reloadTab, showQuickToast, workspaceId]
+  );
+
+  const handleWebViewGestureCode = useCallback(
+    (code: string) => {
+      if (!mouseGesturesEnabled) return;
+      const matched = matchGestureCode(code);
+      if (matched) {
+        handleMouseGestureAction(matched.action);
+      }
+    },
+    [mouseGesturesEnabled, handleMouseGestureAction]
+  );
+
+  const reorderTabs = useCallback((sourceId: string, targetId: string) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    setTabs((prev) => {
+      const fromIdx = prev.findIndex((t) => t.id === sourceId);
+      const toIdx = prev.findIndex((t) => t.id === targetId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  }, []);
+
+  const handleTranslateActivePage = useCallback(() => {
+    if (!/^https?:\/\//i.test(activeTab.url)) {
+      showQuickToast('Hãy mở một trang web để dịch toàn trang');
+      return;
+    }
+    if (activeTab.url.includes('translate.google.com/translate')) {
+      showQuickToast('Trang này đang ở chế độ dịch rồi');
+      return;
+    }
+    const translatedUrl = `https://translate.google.com/translate?sl=auto&tl=vi&u=${encodeURIComponent(
+      activeTab.url
+    )}`;
+    void navigateTab(activeTab.id, translatedUrl);
+    showQuickToast('Đang dịch toàn trang sang Tiếng Việt...');
+  }, [activeTab.id, activeTab.url, navigateTab, showQuickToast]);
+
+  const handleOpenSiteAsApp = useCallback(() => {
+    if (!/^https?:\/\//i.test(activeTab.url)) {
+      showQuickToast('Hãy mở một trang web trước khi mở dạng App riêng');
+      return;
+    }
+    const desktop = getDesktopBridge();
+    if (desktop?.openAppWindow) {
+      void desktop
+        .openAppWindow({
+          url: activeTab.url,
+          title: activeTab.title || extractDomain(activeTab.url),
+          partition: activeProfile.partition,
+        })
+        .then((res) => {
+          if (res?.ok) {
+            showQuickToast(`Đã mở ${extractDomain(activeTab.url)} trong cửa sổ App riêng`);
+          }
+        });
+    } else {
+      showQuickToast('Tính năng Cửa sổ App riêng khả dụng trên ứng dụng iMix Desktop');
+    }
+  }, [activeTab.url, activeTab.title, activeProfile.partition, showQuickToast]);
+
+  const handleAddFlashcard = useCallback(
+    (input: {
+      frontEn: string;
+      backVi: string;
+      phonetic?: string;
+      exampleEn?: string;
+      deck?: FlashcardDeck;
+      sourceUrl?: string;
+    }) => {
+      const en = input.frontEn.trim();
+      const vi = input.backVi.trim();
+      if (!en || !vi) return;
+      setFlashcards((prev) => {
+        if (prev.some((c) => c.frontEn.toLowerCase() === en.toLowerCase())) {
+          return prev;
+        }
+        const nextCard: FlashcardItem = {
+          id: createSafeId('fc'),
+          frontEn: en,
+          backVi: vi,
+          phonetic: input.phonetic,
+          exampleEn: input.exampleEn,
+          deck: input.deck || 'Từ web',
+          sourceUrl: input.sourceUrl,
+          box: 0,
+          intervalDays: 0,
+          nextReviewAtMs: Date.now(),
+          reviewCount: 0,
+          createdAtMs: Date.now(),
+        };
+        return [nextCard, ...prev];
+      });
+      showQuickToast(`Đã lưu thẻ Flashcard: "${en}"`);
+    },
+    [showQuickToast]
+  );
+
+  const handleRateFlashcard = useCallback((id: string, rating: FlashcardRating) => {
+    setFlashcards((prev) => prev.map((c) => (c.id === id ? rateFlashcard(c, rating) : c)));
+    setFlashcardStreak((prev) => recordFlashcardStudy(prev));
+  }, []);
+
+  const handleDeleteFlashcard = useCallback((id: string) => {
+    setFlashcards((prev) => prev.filter((c) => c.id !== id));
+  }, []);
+
+  const handleChangeTabSession = useCallback(
+    (containerId: SessionContainerId) => {
+      const meta = getSessionContainer(containerId);
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === activeTab.id ? { ...t, sessionContainerId: containerId } : t
+        )
+      );
+      showQuickToast(
+        containerId === 'default'
+          ? 'Tab đã trở về Phiên chính'
+          : `Tab đang chạy phiên riêng "${meta.label}" — không đụng tài khoản tab khác!`
+      );
+    },
+    [activeTab.id, showQuickToast]
+  );
+
+  const handleBilingualRead = useCallback(() => {
+    if (!/^https?:\/\//i.test(activeTab.url)) return;
+    if (isElectronDesktop() && activeTab.renderMode === 'live') {
+      dispatchWebViewCommand(activeTab.id, 'bilingual');
+      showQuickToast('Đã bật/tắt Đọc song ngữ (dịch ngay dưới từng đoạn gốc)');
+    } else {
+      toggleRenderMode(activeTab.id, 'reader');
+      showQuickToast('Đã mở Chế độ đọc — bấm nút "Song ngữ" trên thanh bài viết để dịch từng đoạn');
+    }
+  }, [activeTab.id, activeTab.url, activeTab.renderMode, toggleRenderMode, showQuickToast]);
+
+  const handleDispatchMediaControl = useCallback(
+    (payload: MediaControlPayload) => {
+      if (isElectronDesktop() && activeTab.renderMode === 'live') {
+        dispatchWebViewCommand(activeTab.id, 'mediaControl', JSON.stringify(payload));
+      } else {
+        // Also apply directly to any host-page HTML5 video/audio elements
+        const mediaEls = Array.from(document.querySelectorAll('video, audio')) as HTMLMediaElement[];
+        mediaEls.forEach((m) => {
+          if (typeof payload.speed === 'number') {
+            try {
+              m.playbackRate = payload.speed;
+            } catch {
+              // ignore
+            }
+          }
+        });
+        if (payload.pip) {
+          const vid = document.querySelector('video') as HTMLVideoElement | null;
+          if (vid && document.pictureInPictureEnabled && vid.requestPictureInPicture) {
+            vid.requestPictureInPicture().catch(() => {});
+          }
+        }
+      }
+      if (payload.pip) {
+        showQuickToast('Đã gửi lệnh tách Video nổi (Picture-in-Picture)');
+      } else if (typeof payload.speed === 'number') {
+        showQuickToast(`Tốc độ phát video: ${payload.speed}x`);
+      } else if (typeof payload.gain === 'number') {
+        showQuickToast(`Khuếch đại âm lượng: ${Math.round(payload.gain * 100)}%`);
+      }
+    },
+    [activeTab.id, activeTab.renderMode, showQuickToast]
+  );
+
+  const flashcardDueCount = useMemo(() => {
+    const now = Date.now();
+    return flashcards.filter((c) => c.nextReviewAtMs <= now).length;
+  }, [flashcards]);
+
+  const duplicateTabCount = useMemo(() => {
+    const seen = new Set<string>();
+    let dupes = 0;
+    for (const t of workspaceTabs) {
+      if (!/^https?:\/\//i.test(t.url)) continue;
+      let key = t.url.toLowerCase();
+      try {
+        const p = new URL(t.url);
+        key = `${p.hostname.replace(/^www\./, '').toLowerCase()}${p.pathname.replace(/\/+$/, '')}${p.search}`;
+      } catch {
+        // fallback raw url
+      }
+      if (seen.has(key)) dupes += 1;
+      else seen.add(key);
+    }
+    return dupes;
+  }, [workspaceTabs]);
+
+  const cleanDuplicateTabs = useCallback(() => {
+    const seen = new Set<string>();
+    const toRemove = new Set<string>();
+    // Prioritize keeping active tab and pinned tabs first
+    const ordered = [...workspaceTabs].sort((a, b) => {
+      if (a.id === activeTab.id) return -1;
+      if (b.id === activeTab.id) return 1;
+      return Number(b.isPinned) - Number(a.isPinned);
+    });
+    for (const t of ordered) {
+      if (!/^https?:\/\//i.test(t.url)) continue;
+      let key = t.url.toLowerCase();
+      try {
+        const p = new URL(t.url);
+        key = `${p.hostname.replace(/^www\./, '').toLowerCase()}${p.pathname.replace(/\/+$/, '')}${p.search}`;
+      } catch {
+        // fallback
+      }
+      if (seen.has(key)) {
+        if (!t.isPinned) toRemove.add(t.id);
+      } else {
+        seen.add(key);
+      }
+    }
+    if (toRemove.size === 0) {
+      showQuickToast('Không có tab trùng lặp nào cần dọn');
+      return;
+    }
+    setTabs((prev) => prev.filter((t) => !toRemove.has(t.id)));
+    showQuickToast(`Đã gộp & đóng ${toRemove.size} tab bị trùng để tiết kiệm RAM`);
+  }, [workspaceTabs, activeTab.id, showQuickToast]);
+
+  const eyeCareActive = useMemo(() => {
+    void eyeCareNowTick;
+    return isEyeCareActiveNow(eyeCare);
+  }, [eyeCare, eyeCareNowTick]);
+
+  const toggleCurrentBookmark = useCallback(() => {
+    if (!/^https?:\/\//i.test(activeTab.url)) return;
+    const existing = cloud.bookmarks.find((b) => b.url === activeTab.url);
+    if (existing) {
+      void cloud.removeBookmark(existing.id);
+      showQuickToast(`Đã bỏ dấu trang "${existing.title}"`);
+    } else {
+      void cloud.addBookmark({
+        title: activeTab.title || extractDomain(activeTab.url),
+        url: activeTab.url,
+        folder: 'Chung',
+        isPinned: true,
+      });
+      showQuickToast(`Đã lưu dấu trang "${activeTab.title || extractDomain(activeTab.url)}"`);
+    }
+  }, [activeTab.url, activeTab.title, cloud, showQuickToast]);
+
+  const adjustZoom = useCallback(
+    (delta: number | 'reset') => {
+      setZoomPercent((prev) => {
+        const next = delta === 'reset' ? 100 : Math.min(200, Math.max(50, prev + delta));
+        showQuickToast(`Thu phóng trang: ${next}%`);
+        return next;
+      });
+    },
+    [showQuickToast]
+  );
+
+  // Unified shortcut dispatcher shared between host window & Electron <webview> relay
+  const shortcutHandlerRef = useRef<((action: string, index?: number) => void) | null>(null);
+  shortcutHandlerRef.current = (action: string, index?: number) => {
+    if (showLanding) return;
+    const ordered = [...workspaceTabs].sort((a, b) => Number(b.isPinned) - Number(a.isPinned));
+    switch (action) {
+      case 'new-tab':
+        createNewTab(false);
+        break;
+      case 'reopen-tab':
+        reopenClosedTab();
+        break;
+      case 'close-tab':
+        closeTab(activeTab.id);
+        break;
+      case 'focus-omnibox':
+        omniboxRef.current?.focus();
+        omniboxRef.current?.select();
+        break;
+      case 'reload':
+        reloadTab(activeTab.id);
+        break;
+      case 'back':
+        goBack();
+        break;
+      case 'forward':
+        goForward();
+        break;
+      case 'next-tab': {
+        if (ordered.length > 1) {
+          const idx = ordered.findIndex((t) => t.id === activeTab.id);
+          const next = ordered[(idx + 1 + ordered.length) % ordered.length];
+          if (next) selectTab(next.id);
+        }
+        break;
+      }
+      case 'prev-tab': {
+        if (ordered.length > 1) {
+          const idx = ordered.findIndex((t) => t.id === activeTab.id);
+          const prev = ordered[(idx - 1 + ordered.length) % ordered.length];
+          if (prev) selectTab(prev.id);
+        }
+        break;
+      }
+      case 'goto-tab': {
+        if (ordered.length > 0 && typeof index === 'number') {
+          const target = index === 9 ? ordered[ordered.length - 1] : ordered[index - 1];
+          if (target) selectTab(target.id);
+        }
+        break;
+      }
+      case 'bookmark':
+        toggleCurrentBookmark();
+        break;
+      case 'history':
+        setSidePanel((cur) => (cur === 'history' ? null : 'history'));
+        break;
+      case 'downloads':
+        setDownloadsOpen((v) => !v);
+        break;
+      case 'find':
+        setFindOpen(true);
+        break;
+      case 'zoom-in':
+        adjustZoom(10);
+        break;
+      case 'zoom-out':
+        adjustZoom(-10);
+        break;
+      case 'zoom-reset':
+        adjustZoom('reset');
+        break;
+      case 'command-palette':
+        setPaletteOpen((v) => !v);
+        break;
+      case 'settings':
+        openSettingsTab();
+        break;
+      case 'print':
+        handlePrintActivePage();
+        break;
+      case 'devtools':
+        handleOpenDevTools();
+        break;
+      case 'screenshot':
+        void handleCaptureScreenshot();
+        break;
+      case 'lock-pin':
+        handleTriggerLock();
+        break;
+      default:
+        break;
+    }
+  };
+
+  // Global keyboard shortcuts (Full standard Chrome/Edge/iMix browser shortcuts)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (showLanding) return;
       const key = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       const isDesktopApp = isElectronDesktop();
+      const targetEl = e.target as HTMLElement | null;
+      const isTypingInInput = Boolean(
+        targetEl &&
+          (targetEl.tagName === 'INPUT' ||
+            targetEl.tagName === 'TEXTAREA' ||
+            targetEl.isContentEditable)
+      );
 
       if (mod && key === 'k') {
         e.preventDefault();
@@ -2609,10 +3375,45 @@ export default function App() {
       } else if (isDesktopApp && mod && !e.shiftKey && key === 'w') {
         e.preventDefault();
         closeTab(activeTab.id);
-      } else if (isDesktopApp && mod && !e.shiftKey && key === 'l') {
+      } else if (mod && !e.shiftKey && key === 'l') {
         e.preventDefault();
         omniboxRef.current?.focus();
         omniboxRef.current?.select();
+      } else if (mod && !e.shiftKey && !e.altKey && /^[1-9]$/.test(key)) {
+        e.preventDefault();
+        shortcutHandlerRef.current?.('goto-tab', Number(key));
+      } else if (e.ctrlKey && e.key === 'Tab') {
+        e.preventDefault();
+        shortcutHandlerRef.current?.(e.shiftKey ? 'prev-tab' : 'next-tab');
+      } else if (e.key === 'F5' || (mod && !e.shiftKey && key === 'r')) {
+        if (isDesktopApp || !isTypingInInput) {
+          e.preventDefault();
+          reloadTab(activeTab.id);
+        }
+      } else if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goBack();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        goForward();
+      } else if (mod && !e.shiftKey && key === 'd') {
+        e.preventDefault();
+        toggleCurrentBookmark();
+      } else if (mod && !e.shiftKey && key === 'h') {
+        e.preventDefault();
+        setSidePanel((cur) => (cur === 'history' ? null : 'history'));
+      } else if (mod && !e.shiftKey && key === 'j') {
+        e.preventDefault();
+        setDownloadsOpen((v) => !v);
+      } else if (mod && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        adjustZoom(10);
+      } else if (mod && e.key === '-') {
+        e.preventDefault();
+        adjustZoom(-10);
+      } else if (mod && e.key === '0') {
+        e.preventDefault();
+        adjustZoom('reset');
       } else if (mod && key === 'f') {
         if (isDesktopApp || (activeTab.pageContent && !activeTab.pageContent.youtube)) {
           e.preventDefault();
@@ -2627,6 +3428,9 @@ export default function App() {
       } else if (e.altKey && key === 'm') {
         e.preventDefault();
         setDemoMode((v) => !v);
+      } else if (mod && e.shiftKey && key === 'l') {
+        e.preventDefault();
+        handleTriggerLock();
       } else if (e.altKey && key === 'l') {
         e.preventDefault();
         handleTriggerLock();
@@ -2649,7 +3453,11 @@ export default function App() {
         e.preventDefault();
         createNewTab(true);
       } else if (e.key === 'Escape') {
-        if (tempMailOpen) setTempMailOpen(false);
+        if (smartSelection) setSmartSelection(null);
+        else if (pageExtractorOpen) setPageExtractorOpen(false);
+        else if (pinSetupOpen) setPinSetupOpen(false);
+        else if (flashcardsOpen) setFlashcardsOpen(false);
+        else if (tempMailOpen) setTempMailOpen(false);
         else if (tabPackOpen) {
           setTabPackOpen(false);
           setIncomingTabPack(null);
@@ -2682,7 +3490,13 @@ export default function App() {
     handleCaptureScreenshot,
     handlePrintActivePage,
     handleOpenDevTools,
+    toggleCurrentBookmark,
+    adjustZoom,
     showLanding,
+    smartSelection,
+    pageExtractorOpen,
+    pinSetupOpen,
+    flashcardsOpen,
     tempMailOpen,
     tabPackOpen,
     quickQr,
@@ -2705,7 +3519,38 @@ export default function App() {
     activeTab.pageContent,
   ]);
 
-  // Omnibox Live Autocomplete Suggestions
+  // Smart Omnibox Instant Answer (Calculator, Currency, Unit Converter)
+  const omniboxInstantAnswer = useMemo(
+    () => (omniboxFocused ? evaluateOmniboxInstant(addressInput) : null),
+    [omniboxFocused, addressInput]
+  );
+
+  // Debounced Live Search Autocomplete via /api/suggest
+  useEffect(() => {
+    if (!omniboxFocused) {
+      setLiveSearchSuggestions([]);
+      return;
+    }
+    const q = addressInput.trim();
+    if (q.length < 2 || /^https?:\/\//i.test(q) || /^imix:\/\//i.test(q)) {
+      setLiveSearchSuggestions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetchOmniboxSuggestions(q, controller.signal).then((items) => {
+        if (!controller.signal.aborted) {
+          setLiveSearchSuggestions(items.slice(0, 5));
+        }
+      });
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [omniboxFocused, addressInput]);
+
+  // Omnibox Live Autocomplete Suggestions (Bookmarks & History)
   const omniboxSuggestions = useMemo(() => {
     if (!omniboxFocused) return [];
     const q = addressInput.trim().toLowerCase();
@@ -2850,25 +3695,122 @@ export default function App() {
     setSessions((prev) => prev.filter((s) => s.id !== id));
   }, []);
 
-  const toggleCurrentBookmark = () => {
-    if (!activeTab.url.startsWith('http')) return;
-    if (currentBookmark) {
-      void cloud.removeBookmark(currentBookmark.id);
+  const readExternalClipboardText = useCallback(async (): Promise<string> => {
+    const desktop = getDesktopBridge();
+    if (desktop?.readClipboardText) {
+      try {
+        const res = await desktop.readClipboardText();
+        if (res?.ok && typeof res.text === 'string' && res.text.length > 0) {
+          return res.text;
+        }
+      } catch {
+        // fallback below
+      }
+    }
+    try {
+      if (navigator.clipboard?.readText) {
+        return await navigator.clipboard.readText();
+      }
+    } catch {
+      // ignore permission denial
+    }
+    return '';
+  }, []);
+
+  const insertTextIntoOmnibox = useCallback((rawText: string, andGo = false) => {
+    const cleaned = rawText.replace(/[\r\n]+/g, ' ').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    if (!cleaned) return;
+    if (andGo) {
+      setAddressInput(cleaned);
+      setOmniboxFocused(false);
+      void navigateTab(activeTab.id, cleaned);
+      omniboxRef.current?.blur();
+      return;
+    }
+    const el = omniboxRef.current;
+    if (el && document.activeElement === el) {
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      const nextVal = el.value.slice(0, start) + cleaned + el.value.slice(end);
+      setAddressInput(nextVal);
+      const caret = start + cleaned.length;
+      window.requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(caret, caret);
+      });
     } else {
-      void cloud.addBookmark({
-        title: activeTab.title || extractDomain(activeTab.url),
-        url: activeTab.url,
-        folder: 'Chung',
-        isPinned: true,
+      setAddressInput(cleaned);
+      window.requestAnimationFrame(() => {
+        omniboxRef.current?.focus();
       });
     }
-  };
+  }, [activeTab.id, navigateTab]);
+
+  const handleOmniboxPaste = useCallback(
+    (e: React.ClipboardEvent<HTMLInputElement>) => {
+      pasteEventFiredRef.current = true;
+      const raw =
+        e.clipboardData?.getData('text/plain') || e.clipboardData?.getData('text') || '';
+      if (raw) {
+        e.preventDefault();
+        const cleaned = raw.replace(/[\r\n]+/g, ' ').replace(/[\u200B-\u200D\uFEFF]/g, '');
+        const el = e.currentTarget;
+        const start = el.selectionStart ?? el.value.length;
+        const end = el.selectionEnd ?? el.value.length;
+        const isReplacingAll = start === 0 && end === el.value.length;
+        const textToInsert = isReplacingAll ? cleaned.trim() : cleaned;
+        const nextVal = el.value.slice(0, start) + textToInsert + el.value.slice(end);
+        setAddressInput(nextVal);
+        const caret = start + textToInsert.length;
+        window.requestAnimationFrame(() => {
+          el.setSelectionRange(caret, caret);
+        });
+        return;
+      }
+      // Fallback for Electron Desktop if event clipboardData was empty
+      e.preventDefault();
+      void readExternalClipboardText().then((txt) => {
+        if (txt) insertTextIntoOmnibox(txt, false);
+      });
+    },
+    [readExternalClipboardText, insertTextIntoOmnibox]
+  );
+
+  const handleOmniboxKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod || key !== 'v') return;
+
+      if (e.shiftKey) {
+        e.preventDefault();
+        void readExternalClipboardText().then((txt) => {
+          if (txt) insertTextIntoOmnibox(txt, true);
+        });
+        return;
+      }
+
+      // On Desktop Electron, verify native onPaste fires; if OS/webview focus swallowed it, fallback to direct native clipboard read
+      if (isElectronDesktop()) {
+        pasteEventFiredRef.current = false;
+        window.setTimeout(() => {
+          if (!pasteEventFiredRef.current) {
+            void readExternalClipboardText().then((txt) => {
+              if (txt) insertTextIntoOmnibox(txt, false);
+            });
+          }
+        }, 35);
+      }
+    },
+    [readExternalClipboardText, insertTextIntoOmnibox]
+  );
 
   const handleAddressSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addressInput.trim()) return;
+    const clean = addressInput.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    if (!clean) return;
     setOmniboxFocused(false);
-    void navigateTab(activeTab.id, addressInput);
+    void navigateTab(activeTab.id, clean);
     omniboxRef.current?.blur();
   };
 
@@ -2999,23 +3941,81 @@ export default function App() {
 
                     {!hideTabDueToCollapse && (
                       <div
-                        onClick={() => selectTab(tab.id)}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggedTabId(tab.id);
+                          setHoveredTabPreview(null);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', tab.id);
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (draggedTabId && draggedTabId !== tab.id) {
+                            setDragOverTabId(tab.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverTabId === tab.id) setDragOverTabId(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const sourceId = draggedTabId || e.dataTransfer.getData('text/plain');
+                          if (sourceId && sourceId !== tab.id) {
+                            reorderTabs(sourceId, tab.id);
+                          }
+                          setDraggedTabId(null);
+                          setDragOverTabId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedTabId(null);
+                          setDragOverTabId(null);
+                        }}
+                        onClick={() => {
+                          setHoveredTabPreview(null);
+                          selectTab(tab.id);
+                        }}
+                        onAuxClick={(e) => {
+                          if (e.button === 1 && !tab.isPinned) {
+                            e.preventDefault();
+                            setHoveredTabPreview(null);
+                            closeTab(tab.id);
+                          }
+                        }}
+                        onMouseEnter={(e) => {
+                          if (draggedTabId) return;
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          if (hoverPreviewTimerRef.current) {
+                            window.clearTimeout(hoverPreviewTimerRef.current);
+                          }
+                          hoverPreviewTimerRef.current = window.setTimeout(() => {
+                            setHoveredTabPreview({
+                              tabId: tab.id,
+                              x: Math.max(12, Math.min(rect.left, window.innerWidth - 280)),
+                              y: rect.bottom + 6,
+                            });
+                          }, 220);
+                        }}
+                        onMouseLeave={() => {
+                          if (hoverPreviewTimerRef.current) {
+                            window.clearTimeout(hoverPreviewTimerRef.current);
+                            hoverPreviewTimerRef.current = null;
+                          }
+                          setHoveredTabPreview((cur) => (cur?.tabId === tab.id ? null : cur));
+                        }}
                         onContextMenu={(e) => {
                           e.preventDefault();
+                          setHoveredTabPreview(null);
                           setTabContextMenu({
                             tabId: tab.id,
                             x: Math.min(e.clientX, window.innerWidth - 220),
                             y: Math.min(e.clientY, window.innerHeight - 280),
                           });
                         }}
-                        title={
-                          tab.pageContent
-                            ? `${tab.title} — ${tab.pageContent.domain} (${tab.pageContent.loadTimeMs}ms · Chặn ${tab.adsBlockedCount} mục · Chuột phải để gom nhóm / tùy chọn)`
-                            : `${tab.title} (Chuột phải để gom nhóm / tùy chọn)`
-                        }
-                        className={`group app-no-drag h-8.5 px-2.5 rounded-t-xl flex items-center gap-2 text-xs cursor-pointer transition-colors shrink-0 ${
+                        className={`group app-no-drag h-8.5 px-2.5 rounded-t-xl flex items-center gap-1.5 text-xs cursor-pointer transition-colors shrink-0 ${
                           tab.isPinned ? 'max-w-[125px]' : 'min-w-[135px] max-w-[220px]'
                         } ${groupStyle ? groupStyle.border : ''} ${
+                          dragOverTabId === tab.id ? 'ring-2 ring-sky-500/70' : ''
+                        } ${draggedTabId === tab.id ? 'opacity-50' : ''} ${
                           isActive
                             ? tab.isIncognito
                               ? 'bg-[#1D182E] text-white border-t border-x border-violet-400/30'
@@ -3037,10 +4037,40 @@ export default function App() {
                             size="sm"
                           />
                         )}
+                        {tab.sessionContainerId && tab.sessionContainerId !== 'default' && (
+                          <span
+                            title={`Phiên riêng: ${getSessionContainer(tab.sessionContainerId).label}`}
+                            className={`px-1 py-0.2 rounded text-[9px] font-semibold border whitespace-nowrap shrink-0 ${
+                              getSessionContainer(tab.sessionContainerId).badgeClass
+                            }`}
+                          >
+                            {getSessionContainer(tab.sessionContainerId).shortLabel}
+                          </span>
+                        )}
 
                         <span className="truncate flex-1 font-medium">
                           {demoMode && !isActive ? 'Tab riêng tư' : tab.title}
                         </span>
+
+                        {(tab.isAudible || tab.isMuted) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleTabMute(tab.id);
+                            }}
+                            title={tab.isMuted ? 'Bật lại âm thanh tab' : 'Tắt tiếng tab này'}
+                            className={`p-0.5 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 shrink-0 ${
+                              tab.isMuted ? 'text-rose-500' : 'text-sky-500'
+                            }`}
+                          >
+                            {tab.isMuted ? (
+                              <VolumeX className="w-3.5 h-3.5" />
+                            ) : (
+                              <Volume2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -3093,6 +4123,18 @@ export default function App() {
                 className="app-no-drag p-1.5 mb-0.5 rounded-lg text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
               >
                 <FolderKanban className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {duplicateTabCount > 0 && (
+              <button
+                type="button"
+                onClick={cleanDuplicateTabs}
+                title={`Gộp & đóng ${duplicateTabCount} tab bị mở trùng`}
+                className="app-no-drag inline-flex items-center gap-1 px-2 py-1 mb-0.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 transition-colors shrink-0 whitespace-nowrap"
+              >
+                <Layers className="w-3 h-3" />
+                Dọn {duplicateTabCount} trùng
               </button>
             )}
 
@@ -3232,70 +4274,61 @@ export default function App() {
                   ref={omniboxRef}
                   type="text"
                   value={addressInput}
+                  autoComplete="off"
+                  spellCheck={false}
                   onFocus={(e) => {
+                    justFocusedOmniboxRef.current = true;
                     setOmniboxFocused(true);
                     e.currentTarget.select();
                   }}
+                  onMouseUp={(e) => {
+                    // Keep full selection intact on initial focus click while allowing cursor placement on subsequent clicks
+                    if (justFocusedOmniboxRef.current && e.button === 0) {
+                      justFocusedOmniboxRef.current = false;
+                      e.preventDefault();
+                    }
+                  }}
                   onBlur={() => window.setTimeout(() => setOmniboxFocused(false), 160)}
                   onChange={(e) => setAddressInput(e.target.value)}
+                  onPaste={handleOmniboxPaste}
+                  onKeyDown={handleOmniboxKeyDown}
+                  onContextMenu={(e) => {
+                    if (!isDesktopApp) {
+                      e.preventDefault();
+                      setOmniboxContextMenu({ x: e.clientX, y: e.clientY });
+                    }
+                  }}
                   placeholder={
                     isIncognitoActive
                       ? 'Duyệt ẩn danh không lưu dấu vết...'
-                      : 'Nhập địa chỉ web (roarcoffee.vn, vinaoffice.asia, nexoerp.asia...) hoặc tìm kiếm (Ctrl+K)...'
+                      : 'Nhập hoặc dán địa chỉ web (Ctrl+V) hoặc tìm kiếm...'
                   }
-                  className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm focus:outline-none placeholder:text-slate-400"
+                  className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm focus:outline-none placeholder:text-slate-400 select-text app-no-drag"
                 />
 
-                {/* Inline Render Mode Switcher (replaces extra bar above webpages!) */}
-                {((activePage && !activePage.youtube && !activePage.music) ||
-                  (isElectronDesktop() && /^https?:\/\//i.test(activeTab.url))) &&
-                  !omniboxFocused && (
-                  <div className="hidden lg:flex items-center p-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 shrink-0">
-                    {(activePage?.canEmbedDirect || isElectronDesktop()) && (
-                      <button
-                        type="button"
-                        onClick={() => toggleRenderMode(activeTab.id, 'live')}
-                        title="Hiển thị trang web trực tiếp đầy đủ tính năng"
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
-                          activeTab.renderMode === 'live'
-                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        <Radio className="w-2.5 h-2.5 text-emerald-500" />
-                        Trực tiếp
-                      </button>
-                    )}
+                {/* Inline Contextual Controls (Only essential indicators shown!) */}
+                <div className="flex items-center gap-1 shrink-0 app-no-drag">
+                  {omniboxFocused && (
                     <button
                       type="button"
-                      onClick={() => toggleRenderMode(activeTab.id, 'clean')}
-                      title="Lọc sạch quảng cáo & trình theo dõi"
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        activeTab.renderMode === 'clean'
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        void readExternalClipboardText().then((txt) => {
+                          if (txt) {
+                            insertTextIntoOmnibox(txt, true);
+                          } else {
+                            showQuickToast('Clipboard đang trống hoặc chưa cấp quyền đọc.');
+                          }
+                        });
+                      }}
+                      title="Dán link từ bên ngoài và truy cập ngay (Ctrl+Shift+V)"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 transition-colors whitespace-nowrap"
                     >
-                      Web sạch
+                      <ClipboardPaste className="w-3 h-3" />
+                      <span className="hidden sm:inline">Dán & đi</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleRenderMode(activeTab.id, 'reader')}
-                      title="Chế độ Đọc tập trung siêu nhẹ"
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        activeTab.renderMode === 'reader'
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <BookOpen className="w-2.5 h-2.5" />
-                      Đọc
-                    </button>
-                  </div>
-                )}
+                  )}
 
-                {/* Inline Contextual Controls */}
-                <div className="flex items-center gap-1 shrink-0">
                   {matchingVaultCount > 0 && (
                     <button
                       type="button"
@@ -3308,45 +4341,35 @@ export default function App() {
                     </button>
                   )}
 
-                  {activeTab.url.startsWith('http') && (
-                    <>
+                  {activeTab.url.startsWith('http') &&
+                    (detectedMedia.length > 0 ||
+                      /youtube\.com|youtu\.be|tiktok\.com/i.test(activeTab.url)) && (
                       <button
                         type="button"
                         onClick={() => setMediaPopoverOpen((v) => !v)}
-                        title="Tải Video / MP3 trên trang này (tích hợp sẵn như Cốc Cốc)"
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium transition-colors ${
-                          detectedMedia.length > 0 || /youtube\.com|youtu\.be|tiktok\.com|facebook\.com/i.test(activeTab.url)
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25'
-                            : 'text-slate-500 hover:text-emerald-600 hover:bg-slate-200/60 dark:hover:bg-slate-800'
-                        }`}
+                        title="Tải Video / MP3 phát hiện trên trang này"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
                       >
                         <Clapperboard className="w-3.5 h-3.5" />
                         {detectedMedia.length > 0 && (
                           <span className="tabular-nums">{detectedMedia.length}</span>
                         )}
                       </button>
-                      <button
-                        type="button"
-                        onClick={toggleCurrentBookmark}
-                        title={currentBookmark ? 'Bỏ dấu trang' : 'Lưu dấu trang'}
-                        className="p-1 rounded-md text-slate-500 hover:text-amber-500 transition-colors"
-                      >
-                        <Star
-                          className={`w-3.5 h-3.5 ${
-                            currentBookmark ? 'fill-amber-400 text-amber-500' : ''
-                          }`}
-                        />
-                      </button>
-                      <a
-                        href={activeTab.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Mở trang gốc ở cửa sổ ngoài"
-                        className="p-1 rounded-md text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors hidden sm:inline-flex"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </>
+                    )}
+
+                  {activeTab.url.startsWith('http') && (
+                    <button
+                      type="button"
+                      onClick={toggleCurrentBookmark}
+                      title={currentBookmark ? 'Bỏ dấu trang' : 'Lưu dấu trang'}
+                      className="p-1 rounded-md text-slate-500 hover:text-amber-500 transition-colors"
+                    >
+                      <Star
+                        className={`w-3.5 h-3.5 ${
+                          currentBookmark ? 'fill-amber-400 text-amber-500' : ''
+                        }`}
+                      />
+                    </button>
                   )}
 
                   <button
@@ -3366,37 +4389,179 @@ export default function App() {
               </div>
             </form>
 
-            {/* Live Omnibox Autocomplete Dropdown */}
-            {omniboxFocused && omniboxSuggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-10.5 z-40 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl py-1.5 overflow-hidden">
-                {omniboxSuggestions.map((sug) => (
-                  <button
-                    key={sug.url}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      setOmniboxFocused(false);
-                      void navigateTab(activeTab.id, sug.url);
-                    }}
-                    className="w-full px-3 py-2 flex items-center justify-between gap-3 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <SiteFavicon url={sug.url} title={sug.title} size="sm" />
-                      <span className="font-medium text-slate-900 dark:text-white truncate">
-                        {sug.title}
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-slate-500 truncate max-w-[200px]">
-                      {extractDomain(sug.url)}
-                    </span>
-                  </button>
-                ))}
+            {/* Web-mode Omnibox Right-Click Menu (Electron Desktop uses native OS menu) */}
+            {omniboxContextMenu && !isDesktopApp && (
+              <div
+                style={{ left: omniboxContextMenu.x, top: omniboxContextMenu.y }}
+                onClick={(e) => e.stopPropagation()}
+                className="fixed z-50 w-48 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl py-1 text-xs text-slate-800 dark:text-slate-100"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOmniboxContextMenu(null);
+                    void readExternalClipboardText().then((txt) => {
+                      if (txt) insertTextIntoOmnibox(txt, false);
+                      else showQuickToast('Trình duyệt web chưa cấp quyền đọc Clipboard. Dùng Ctrl+V.');
+                    });
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between"
+                >
+                  <span>Dán</span>
+                  <span className="text-[10px] font-mono text-slate-400">Ctrl+V</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOmniboxContextMenu(null);
+                    void readExternalClipboardText().then((txt) => {
+                      if (txt) insertTextIntoOmnibox(txt, true);
+                      else showQuickToast('Trình duyệt web chưa cấp quyền đọc Clipboard.');
+                    });
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 font-medium text-sky-600 dark:text-sky-400"
+                >
+                  Dán và đi tới
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOmniboxContextMenu(null);
+                    if (addressInput) navigator.clipboard?.writeText(addressInput).catch(() => {});
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  Sao chép địa chỉ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOmniboxContextMenu(null);
+                    omniboxRef.current?.focus();
+                    omniboxRef.current?.select();
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  Chọn tất cả
+                </button>
               </div>
             )}
+
+            {/* Smart Omnibox Autocomplete Dropdown (Instant Math/Currency + Bookmarks/History + Live Search Suggest) */}
+            {omniboxFocused &&
+              (omniboxInstantAnswer ||
+                omniboxSuggestions.length > 0 ||
+                liveSearchSuggestions.length > 0) && (
+                <div className="absolute left-0 right-0 top-10.5 z-40 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl py-1.5 overflow-hidden">
+                  {omniboxInstantAnswer && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        navigator.clipboard?.writeText(omniboxInstantAnswer.copyValue).catch(() => {});
+                        showQuickToast(`Đã sao chép kết quả: ${omniboxInstantAnswer.result}`);
+                        setOmniboxFocused(false);
+                      }}
+                      className="w-full px-3 py-2.5 flex items-center justify-between gap-3 text-left bg-sky-500/10 hover:bg-sky-500/15 border-b border-slate-200/80 dark:border-slate-800 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0">
+                          <Calculator className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            = {omniboxInstantAnswer.result}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {omniboxInstantAnswer.subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-sky-600 dark:text-sky-400 shrink-0">
+                        <Copy className="w-3 h-3" />
+                        Sao chép
+                      </span>
+                    </button>
+                  )}
+
+                  {omniboxSuggestions.map((sug) => (
+                    <button
+                      key={sug.url}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setOmniboxFocused(false);
+                        void navigateTab(activeTab.id, sug.url);
+                      }}
+                      className="w-full px-3 py-2 flex items-center justify-between gap-3 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <SiteFavicon url={sug.url} title={sug.title} size="sm" />
+                        <span className="font-medium text-slate-900 dark:text-white truncate">
+                          {sug.title}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                        {extractDomain(sug.url)}
+                      </span>
+                    </button>
+                  ))}
+
+                  {liveSearchSuggestions.length > 0 && (
+                    <div
+                      className={
+                        omniboxSuggestions.length > 0
+                          ? 'border-t border-slate-100 dark:border-slate-800 mt-1 pt-1'
+                          : ''
+                      }
+                    >
+                      {liveSearchSuggestions.map((phrase) => (
+                        <button
+                          key={phrase}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setAddressInput(phrase);
+                            setOmniboxFocused(false);
+                            void navigateTab(activeTab.id, phrase);
+                          }}
+                          className="w-full px-3 py-1.5 flex items-center gap-2.5 text-left text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        >
+                          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">{phrase}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
           </div>
 
-          {/* Clean Minimalist Right Actions (5 crisp Chrome/Arc controls instead of 18+ cluttered icons!) */}
-          <div className="flex items-center gap-1 shrink-0">
+          {/* Streamlined Fast-Browsing Right Actions (Priority Lite Mode + Essential Controls Only) */}
+          <div className="flex items-center gap-1 shrink-0 app-no-drag">
+            {/* Priority 1-Click Lite Mode Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleLiteMode}
+              title={
+                settings.liteMode
+                  ? 'Đang bật Chế độ Siêu nhẹ (Ngủ đông tab nền & tối ưu RAM) — Bấm để tắt'
+                  : 'Bật Chế độ Siêu nhẹ — Ngủ đông tab nền, giảm tải RAM & duyệt web nhanh gọn'
+              }
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap border ${
+                settings.liteMode
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                  : 'bg-slate-100/90 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+              }`}
+            >
+              <Zap
+                className={`w-3.5 h-3.5 ${
+                  settings.liteMode ? 'text-emerald-500 fill-emerald-500' : 'text-amber-500'
+                }`}
+              />
+              <span className="hidden sm:inline">Siêu nhẹ</span>
+            </button>
+
             <button
               type="button"
               onClick={handleToggleSplitView}
@@ -3412,18 +4577,8 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => void handleCaptureScreenshot()}
-              disabled={isCapturing}
-              title="Chụp ảnh màn hình & Chú thích Pro (Ctrl+Shift+S)"
-              className="p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors hidden sm:inline-flex"
-            >
-              <Camera className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
               onClick={() => setPageToolsOpen((v) => !v)}
-              title="Công cụ Trang: Tự động F5 · Đốt sạch trang · Mã QR · Khôi phục nháp · Boss Key"
+              title="Công cụ duyệt nhanh (Chụp màn hình · Chế độ đọc · Tải Video · Mã QR · Đốt trang)"
               className={`relative p-1.5 rounded-full transition-colors inline-flex items-center gap-1 ${
                 pageToolsOpen || Boolean(autoRefreshMap[activeTab.id]?.intervalSec)
                   ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 px-2'
@@ -3442,35 +4597,37 @@ export default function App() {
               ) : null}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setDownloadsOpen((v) => !v)}
-              title="Tệp tải xuống"
-              className={`relative p-1.5 rounded-full transition-colors ${
-                downloadsOpen || activeDownloadCount > 0
-                  ? accent.softBg
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Download className={`w-4 h-4 ${activeDownloadCount > 0 ? 'animate-bounce' : ''}`} />
-              {downloads.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-3.5 h-3.5 px-1 rounded-full bg-sky-600 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
-                  {activeDownloadCount > 0 ? activeDownloadCount : downloads.length}
-                </span>
-              )}
-            </button>
+            {(downloads.length > 0 || activeDownloadCount > 0 || downloadsOpen) && (
+              <button
+                type="button"
+                onClick={() => setDownloadsOpen((v) => !v)}
+                title="Tệp tải xuống"
+                className={`relative p-1.5 rounded-full transition-colors ${
+                  downloadsOpen || activeDownloadCount > 0
+                    ? accent.softBg
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Download className={`w-4 h-4 ${activeDownloadCount > 0 ? 'animate-bounce' : ''}`} />
+                {downloads.length > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-3.5 h-3.5 px-1 rounded-full bg-sky-600 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                    {activeDownloadCount > 0 ? activeDownloadCount : downloads.length}
+                  </span>
+                )}
+              </button>
+            )}
 
             <InstallAppButton />
 
-            {/* Profile Switcher & Google Account Button */}
+            {/* Compact Profile Switcher */}
             <button
               type="button"
               onClick={() => {
                 setMenuOpen(false);
                 setProfileHubOpen((v) => !v);
               }}
-              title={`Hồ sơ: ${activeProfile.name}${cloud.user?.email ? ` (${cloud.user.email})` : ''} — Bấm để chọn hồ sơ hoặc đăng nhập Google`}
-              className={`ml-0.5 inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 border ${
+              title={`Hồ sơ: ${activeProfile.name}${cloud.user?.email ? ` (${cloud.user.email})` : ''}`}
+              className={`ml-0.5 inline-flex items-center gap-1.5 p-0.5 xl:pr-2.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 border ${
                 profileHubOpen
                   ? 'border-sky-500/50 bg-sky-500/10 text-sky-700 dark:text-sky-300'
                   : 'border-slate-200/80 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
@@ -3482,8 +4639,8 @@ export default function App() {
                 referrerPolicy="no-referrer"
                 className="w-6 h-6 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700"
               />
-              <span className="hidden lg:inline max-w-24 truncate">
-                {demoMode ? 'Chế độ Demo' : activeProfile.name}
+              <span className="hidden xl:inline max-w-20 truncate">
+                {demoMode ? 'Demo' : activeProfile.name}
               </span>
             </button>
 
@@ -3532,28 +4689,44 @@ export default function App() {
         </div>
       )}
 
-      {/* 3b. NON-INTRUSIVE NATIVE ENGINE AUTO-UPDATE BANNER */}
+      {/* 3b. NON-INTRUSIVE NATIVE ENGINE AUTO-UPDATE BANNER (with live % progress bar) */}
       {!focusMode &&
         !updateBannerDismissed &&
         updateStatus &&
-        (updateStatus.status === 'downloaded' || updateStatus.status === 'release-available') && (
+        (updateStatus.status === 'downloading' ||
+          updateStatus.status === 'downloaded' ||
+          updateStatus.status === 'release-available') && (
           <div className="px-4 py-1.5 bg-sky-600 text-white text-xs flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate font-medium">
-                {updateStatus.status === 'downloaded'
+                {updateStatus.status === 'downloading'
+                  ? `Đang tải bản cập nhật iMix Desktop ${updateStatus.version || 'mới'} (${Math.round(
+                      updateStatus.percent || 0
+                    )}%)...`
+                  : updateStatus.status === 'downloaded'
                   ? `Phiên bản iMix Desktop ${updateStatus.version || 'mới'} đã sẵn sàng cài đặt!`
                   : `Có bản cập nhật iMix Desktop ${updateStatus.version || 'mới'} trên GitHub.`}
               </span>
+              {updateStatus.status === 'downloading' && (
+                <div className="hidden sm:block w-28 h-1.5 rounded-full bg-white/25 overflow-hidden shrink-0">
+                  <div
+                    className="h-full bg-white rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.max(4, Math.round(updateStatus.percent || 0)))}%` }}
+                  />
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => void desktopBridge?.installUpdate?.()}
-                className="px-2.5 py-1 rounded-lg bg-white text-sky-700 font-semibold hover:bg-sky-50 transition-colors"
-              >
-                {updateStatus.status === 'downloaded' ? 'Khởi động lại & Cập nhật' : 'Tải bản mới'}
-              </button>
+              {updateStatus.status !== 'downloading' && (
+                <button
+                  type="button"
+                  onClick={() => void desktopBridge?.installUpdate?.()}
+                  className="px-2.5 py-1 rounded-lg bg-white text-sky-700 font-semibold hover:bg-sky-50 transition-colors"
+                >
+                  {updateStatus.status === 'downloaded' ? 'Khởi động lại & Cập nhật' : 'Tải bản mới'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setUpdateBannerDismissed(true)}
@@ -3630,8 +4803,37 @@ export default function App() {
                 return (
                   <div
                     key={tab.id}
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggedTabId(tab.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', tab.id);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (draggedTabId && draggedTabId !== tab.id) setDragOverTabId(tab.id);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const sourceId = draggedTabId || e.dataTransfer.getData('text/plain');
+                      if (sourceId && sourceId !== tab.id) reorderTabs(sourceId, tab.id);
+                      setDraggedTabId(null);
+                      setDragOverTabId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedTabId(null);
+                      setDragOverTabId(null);
+                    }}
                     onClick={() => selectTab(tab.id)}
+                    onAuxClick={(e) => {
+                      if (e.button === 1 && !tab.isPinned) {
+                        e.preventDefault();
+                        closeTab(tab.id);
+                      }
+                    }}
                     className={`group px-2.5 py-2 rounded-xl flex items-center gap-2 text-xs cursor-pointer transition-colors ${
+                      dragOverTabId === tab.id ? 'ring-2 ring-sky-500/70' : ''
+                    } ${
                       isActive
                         ? tab.isIncognito
                           ? 'bg-violet-600/25 text-white'
@@ -3649,6 +4851,21 @@ export default function App() {
                     <span className="truncate flex-1 font-medium">
                       {demoMode && !isActive ? 'Tab riêng tư' : tab.title}
                     </span>
+                    {(tab.isAudible || tab.isMuted) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleTabMute(tab.id);
+                        }}
+                        title={tab.isMuted ? 'Bật lại âm thanh tab' : 'Tắt tiếng tab này'}
+                        className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${
+                          tab.isMuted ? 'text-rose-500' : 'text-sky-500'
+                        }`}
+                      >
+                        {tab.isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={(e) => {
@@ -3730,6 +4947,12 @@ export default function App() {
                         totalAdsBlocked={cloud.totalAdsBlocked}
                         sleepingTabCount={sleepingTabCount}
                         highlights={highlights}
+                        flashcards={flashcards}
+                        flashcardStreak={flashcardStreak}
+                        onRateFlashcard={handleRateFlashcard}
+                        onOpenFlashcards={() => setFlashcardsOpen(true)}
+                        onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
+                        onMouseGesture={handleWebViewGestureCode}
                         onAddHighlight={addHighlight}
                         onDeleteHighlight={deleteHighlight}
                         onSaveSelectionToNote={saveSelectionToNote}
@@ -3757,6 +4980,7 @@ export default function App() {
                         onOpenNotes={() => setSidePanel('notes')}
                         onSyncDesktopTab={syncDesktopTabMeta}
                         onLittlePreview={setLittlePreviewUrl}
+                        onTextSelected={setSmartSelection}
                         onOpenQr={(value, title) => setQuickQr({ value, title })}
                         onPinToDropShelf={handlePinTextToDropShelf}
                         onFormDraft={handleFormDraft}
@@ -3768,7 +4992,13 @@ export default function App() {
                             ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
                             : null
                         }
-                        activePartition={activeProfile.partition}
+                        activePartition={resolveTabPartition(
+                          tabItem.sessionContainerId,
+                          activeProfile.partition,
+                          tabItem.workspaceId,
+                          tabItem.isIncognito
+                        )}
+                        effectiveAdBlockLevel={getEffectiveAdBlockLevel(tabItem.url)}
                         renderSettingsView={renderSettingsView}
                       />
                     </div>
@@ -3790,6 +5020,12 @@ export default function App() {
                 totalAdsBlocked={cloud.totalAdsBlocked}
                 sleepingTabCount={sleepingTabCount}
                 highlights={highlights}
+                flashcards={flashcards}
+                flashcardStreak={flashcardStreak}
+                onRateFlashcard={handleRateFlashcard}
+                onOpenFlashcards={() => setFlashcardsOpen(true)}
+                onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
+                onMouseGesture={handleWebViewGestureCode}
                 onAddHighlight={addHighlight}
                 onDeleteHighlight={deleteHighlight}
                 onSaveSelectionToNote={saveSelectionToNote}
@@ -3817,6 +5053,7 @@ export default function App() {
                 onOpenNotes={() => setSidePanel('notes')}
                 onSyncDesktopTab={syncDesktopTabMeta}
                 onLittlePreview={setLittlePreviewUrl}
+                onTextSelected={setSmartSelection}
                 onOpenQr={(value, title) => setQuickQr({ value, title })}
                 onPinToDropShelf={handlePinTextToDropShelf}
                 onFormDraft={handleFormDraft}
@@ -3828,10 +5065,63 @@ export default function App() {
                     ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
                     : null
                 }
-                activePartition={activeProfile.partition}
+                activePartition={resolveTabPartition(
+                  activeTab.sessionContainerId,
+                  activeProfile.partition,
+                  activeTab.workspaceId,
+                  activeTab.isIncognito
+                )}
+                effectiveAdBlockLevel={getEffectiveAdBlockLevel(activeTab.url)}
                 renderSettingsView={renderSettingsView}
               />
             )}
+
+            {/* Focus Shield Distraction Blocker Overlay */}
+            {(() => {
+              const blockedDom = matchBlockedDomain(activeTab.url, focusShield);
+              if (!blockedDom) return null;
+              return (
+                <div className="absolute inset-0 z-30 bg-slate-950/92 backdrop-blur-xl flex items-center justify-center p-6 text-white">
+                  <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-800 p-7 text-center space-y-5 shadow-2xl">
+                    <div className="w-12 h-12 rounded-2xl mx-auto bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                      <Shield className="w-6 h-6" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h2 className="font-display text-lg font-semibold">
+                        Khiên Tập Trung đang bảo vệ bạn
+                      </h2>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Trang <strong className="font-mono text-emerald-300">{blockedDom}</strong> đang nằm trong danh sách tạm chặn để giữ mạch làm việc sâu.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void navigateTab(activeTab.id, 'imix://newtab')}
+                        className="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                      >
+                        Quay lại làm việc
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFocusShield((prev) => ({
+                            ...prev,
+                            bypassUntilByDomain: {
+                              ...prev.bypassUntilByDomain,
+                              [blockedDom]: Date.now() + 5 * 60_000,
+                            },
+                          }))
+                        }
+                        className="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                      >
+                        Mở tạm 5 phút
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {splitTab && (
@@ -3911,6 +5201,12 @@ export default function App() {
                     totalAdsBlocked={cloud.totalAdsBlocked}
                     sleepingTabCount={sleepingTabCount}
                     highlights={highlights}
+                    flashcards={flashcards}
+                    flashcardStreak={flashcardStreak}
+                    onRateFlashcard={handleRateFlashcard}
+                    onOpenFlashcards={() => setFlashcardsOpen(true)}
+                    onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
+                    onMouseGesture={handleWebViewGestureCode}
                     onAddHighlight={addHighlight}
                     onDeleteHighlight={deleteHighlight}
                     onSaveSelectionToNote={saveSelectionToNote}
@@ -3938,6 +5234,7 @@ export default function App() {
                     onOpenNotes={() => setSidePanel('notes')}
                     onSyncDesktopTab={syncDesktopTabMeta}
                     onLittlePreview={setLittlePreviewUrl}
+                    onTextSelected={setSmartSelection}
                     onOpenQr={(value, title) => setQuickQr({ value, title })}
                     onPinToDropShelf={handlePinTextToDropShelf}
                     onFormDraft={handleFormDraft}
@@ -3949,7 +5246,13 @@ export default function App() {
                         ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
                         : null
                     }
-                    activePartition={activeProfile.partition}
+                    activePartition={resolveTabPartition(
+                      splitTab.sessionContainerId,
+                      activeProfile.partition,
+                      splitTab.workspaceId,
+                      splitTab.isIncognito
+                    )}
+                    effectiveAdBlockLevel={getEffectiveAdBlockLevel(splitTab.url)}
                     renderSettingsView={renderSettingsView}
                   />
                 </div>
@@ -3986,6 +5289,11 @@ export default function App() {
             onSetupPin={handleSetupPin}
             onRemovePin={handleRemovePin}
             onLockNow={() => setIsBrowserLocked(true)}
+            focusShield={focusShield}
+            onUpdateFocusShield={setFocusShield}
+            onDispatchMediaControl={handleDispatchMediaControl}
+            canInsertIntoPage={/^https?:\/\//i.test(activeTab.url)}
+            onInsertTextIntoPage={handleInsertSnippetIntoPage}
             notes={notes}
             onAddNote={addQuickNote}
             onDeleteNote={deleteQuickNote}
@@ -4007,6 +5315,7 @@ export default function App() {
             onNavigate={(url) => void navigateTab(activeTab.id, url)}
             onPrefetch={prefetchUrl}
             onRemoveBookmark={(id) => void cloud.removeBookmark(id)}
+            onImportBookmarks={handleImportBookmarks}
             onClearHistory={cloud.clearHistory}
             onSleepBackgroundTabs={sleepBackgroundTabs}
             onToggleTabSleep={toggleTabSleep}
@@ -4019,7 +5328,16 @@ export default function App() {
           activeApp={activeMiniApp}
           workspaceId={workspaceId}
           partitionOverride={activeProfile.partition}
+          flashcardDueCount={flashcardDueCount}
           onSelectApp={setActiveMiniApp}
+          onOpenFlashcards={() => setFlashcardsOpen(true)}
+          onSaveToFlashcard={(card) =>
+            handleAddFlashcard({
+              ...card,
+              deck: 'Từ web',
+              sourceUrl: activeTab.url,
+            })
+          }
           onOpenNotes={() => setSidePanel(sidePanel === 'notes' ? null : 'notes')}
           onOpenSnippets={() => setSnippetsOpen(true)}
           onOpenDropShelf={() => setDropShelfOpen(true)}
@@ -4177,13 +5495,135 @@ export default function App() {
         onClose={() => setPipVideo(null)}
       />
 
-      {/* Quick Browser PIN Lock Screen */}
+      {/* Quick Browser PIN Lock Screen (Ctrl+Shift+L) */}
       <PinLockOverlay
         isLocked={isBrowserLocked}
+        setupOpen={pinSetupOpen}
         storedPin={storedPin}
         openTabCount={tabs.length}
         onUnlock={() => setIsBrowserLocked(false)}
+        onCloseSetup={() => setPinSetupOpen(false)}
+        onQuickCreatePin={handleQuickCreateAndLock}
       />
+
+      {/* Smart Page Extractor (Tables CSV/Excel · Phones/Emails · Images · TOC & Files) */}
+      <PageExtractorModal
+        open={pageExtractorOpen}
+        pageUrl={activeTab.url}
+        pageTitle={activeTab.title}
+        onClose={() => setPageExtractorOpen(false)}
+        onOpenUrl={(target) => {
+          const nextTab = createInitialTab(workspaceId, false);
+          setTabs((prev) => [...prev, nextTab]);
+          setActiveTabId(nextTab.id);
+          void navigateTab(nextTab.id, target);
+        }}
+        onCopySuccess={showQuickToast}
+      />
+
+      {/* Morning Audio Briefing & Personal RSS Reader */}
+      <MorningBriefingModal
+        open={morningBriefingOpen}
+        onClose={() => setMorningBriefingOpen(false)}
+        onOpenArticle={(target, preferReader) => {
+          const nextTab = createInitialTab(workspaceId, false);
+          setTabs((prev) => [...prev, nextTab]);
+          setActiveTabId(nextTab.id);
+          void navigateTab(
+            nextTab.id,
+            target,
+            preferReader ? { preferredRenderMode: 'reader' } : undefined
+          );
+        }}
+      />
+
+      {/* Screen Time & Work Analytics Dashboard */}
+      <ScreenTimeModal
+        open={screenTimeOpen}
+        store={screenTime}
+        onClose={() => setScreenTimeOpen(false)}
+        onUpdateStore={setScreenTime}
+      />
+
+      {/* Smart Autofill Profile Vault (Business Invoice MST / Personal Forms) */}
+      <AutofillVaultModal
+        open={autofillVaultOpen}
+        profiles={autofillProfiles}
+        canAutoInject={isElectronDesktop() && /^https?:\/\//i.test(activeTab.url)}
+        onClose={() => setAutofillVaultOpen(false)}
+        onSaveProfile={handleSaveAutofillProfile}
+        onDeleteProfile={handleDeleteAutofillProfile}
+        onAutoFillPage={handleAutoFillPage}
+      />
+
+      {/* Smart Mouse Gestures Overlay (Right-click + Drag) */}
+      <MouseGestureOverlay
+        enabled={mouseGesturesEnabled && !showLanding && !isBrowserLocked}
+        onAction={handleMouseGestureAction}
+      />
+
+      {/* Gentle Daily Entertainment Limit Reminder */}
+      {(() => {
+        if (!screenTime.limitEnabled || showLanding || isBrowserLocked) return null;
+        if (!/^https?:\/\//i.test(activeTab.url)) return null;
+        const today = getTodayStamp();
+        if (entLimitDismissedDate === today) return null;
+        const dom = extractDomain(activeTab.url);
+        if (!dom || classifyDomain(dom, screenTime.overrides) !== 'entertainment') return null;
+        const bd = computeDayBreakdown(screenTime.days[today], screenTime.overrides);
+        const entMin = Math.floor(bd.byCategory.entertainment / 60);
+        if (entMin < screenTime.entertainmentLimitMinutes) return null;
+        return (
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] rounded-2xl bg-slate-900 text-white border border-rose-500/40 shadow-2xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-rose-300">
+                Đã dùng {entMin}p giải trí (hạn mức {screenTime.entertainmentLimitMinutes}p/ngày)
+              </p>
+              <p className="text-[11px] text-slate-300 truncate">
+                Quay lại công việc hoặc xem báo cáo Screen Time để cân bằng thời gian nhé.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setScreenTimeOpen(true)}
+                className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold"
+              >
+                Xem báo cáo
+              </button>
+              <button
+                type="button"
+                onClick={() => setEntLimitDismissedDate(today)}
+                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px]"
+              >
+                Ẩn hôm nay
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 20-20-20 Eye-Break Gentle Reminder */}
+      {eyeBreakOpen && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-slate-900 text-white border border-amber-500/40 shadow-2xl p-4 flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+            <Sun className="w-4.5 h-4.5" />
+          </div>
+          <div className="flex-1 min-w-0 space-y-1">
+            <p className="text-xs font-semibold">Nghỉ mắt 20 giây (Quy tắc 20-20-20)</p>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              Nhìn ra xa khoảng 6 mét trong 20 giây để giảm mỏi điều tiết mắt.
+            </p>
+            <button
+              type="button"
+              onClick={() => setEyeBreakOpen(false)}
+              className="mt-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-semibold"
+            >
+              Đã nghỉ mắt xong
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Ctrl+K Command Palette */}
       <CommandPalette
@@ -4222,12 +5662,50 @@ export default function App() {
         onSaveToNote={saveSelectionToNote}
       />
 
-      {/* Right-Click Quick Translate Modal */}
+      {/* Right-Click Quick Translate Modal (VN ⇄ EN + Flashcard Saver) */}
       <QuickTranslateModal
         sourceText={quickTranslateText}
         pageUrl={activeTab.url}
         onClose={() => setQuickTranslateText(null)}
         onSaveToNote={saveSelectionToNote}
+        onSaveToFlashcard={(card) =>
+          handleAddFlashcard({
+            ...card,
+            deck: 'Từ web',
+          })
+        }
+        onOpenFlashcards={() => setFlashcardsOpen(true)}
+      />
+
+      {/* English Flashcards SRS Learning Studio */}
+      <FlashcardsModal
+        open={flashcardsOpen}
+        cards={flashcards}
+        onClose={() => setFlashcardsOpen(false)}
+        onRateCard={handleRateFlashcard}
+        onAddCard={handleAddFlashcard}
+        onDeleteCard={handleDeleteFlashcard}
+      />
+
+      {/* Smart Inline Text-Selection Popup (Translate VN ⇄ EN · Currency VND · +Flashcard · Note) */}
+      <SelectionSmartPopup
+        selection={smartSelection}
+        pageUrl={activeTab.url}
+        onClose={() => setSmartSelection(null)}
+        onSaveToNote={saveSelectionToNote}
+        onSaveToFlashcard={(card) =>
+          handleAddFlashcard({
+            ...card,
+            deck: 'Từ web',
+          })
+        }
+        onSearchText={(q) => {
+          const nextTab = createInitialTab(workspaceId, false);
+          setTabs((prev) => [...prev, nextTab]);
+          setActiveTabId(nextTab.id);
+          void navigateTab(nextTab.id, q);
+        }}
+        onCopySuccess={showQuickToast}
       />
 
       {/* Multi-Profile Switcher & Google Account Hub Popover */}
@@ -4288,7 +5766,7 @@ export default function App() {
         }}
         onToggleFind={() => setFindOpen((v) => !v)}
         onToggleFocusMode={() => setFocusMode((v) => !v)}
-        onToggleLiteMode={() => cloud.updateSettings({ liteMode: !settings.liteMode })}
+        onToggleLiteMode={handleToggleLiteMode}
         onToggleVerticalTabs={() =>
           cloud.updateSettings({
             tabLayout: settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical',
@@ -4346,19 +5824,82 @@ export default function App() {
         onClearDetected={() => setDetectedMedia([])}
       />
 
-      {/* Page Tools Hub: Auto-Refresh & Watcher, 1-Click Site Burner, Clean Link, QR, Boss Key, Form Recovery */}
+      {/* Streamlined Quick Tools Hub: Lite Mode, Render Switch, Screenshot, Clean Link, QR, & Collapsible Advanced Tools */}
       <PageToolsPopover
         open={pageToolsOpen}
         pageUrl={activeTab.url}
         pageTitle={activeTab.title}
+        liteMode={Boolean(settings.liteMode)}
+        renderMode={activeTab.renderMode}
+        canSwitchRenderMode={
+          Boolean(activePage && !activePage.youtube && !activePage.music) ||
+          (isElectronDesktop() && /^https?:\/\//i.test(activeTab.url))
+        }
+        canUseLiveRender={Boolean(activePage?.canEmbedDirect || isElectronDesktop())}
+        miniAppRailVisible={miniAppRailVisible}
+        detectedMediaCount={detectedMedia.length}
         autoRefresh={autoRefreshMap[activeTab.id]}
         formDrafts={formDrafts}
         demoMode={demoMode}
         snoozedTabs={snoozedTabs}
+        eyeCare={eyeCare}
+        darkWeb={darkWeb}
+        duplicateTabCount={duplicateTabCount}
+        flashcardDueCount={flashcardDueCount}
+        sessionContainerId={activeTab.sessionContainerId || 'default'}
+        onChangeSessionContainer={handleChangeTabSession}
+        onBilingualRead={handleBilingualRead}
+        onOpenPageExtractor={() => setPageExtractorOpen(true)}
+        onTriggerPinLock={handleTriggerLock}
+        onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
+        onOpenScreenTime={() => setScreenTimeOpen(true)}
+        onOpenAutofillVault={() => setAutofillVaultOpen(true)}
+        onOpenEmailWriter={() => setSidePanel('writer')}
+        mouseGesturesEnabled={mouseGesturesEnabled}
+        onToggleMouseGestures={() => {
+          setMouseGesturesEnabled((v) => {
+            const next = !v;
+            showQuickToast(
+              next
+                ? 'Đã bật Cử chỉ Chuột (Giữ chuột phải kéo ← → ↓→)'
+                : 'Đã tắt Cử chỉ Chuột'
+            );
+            return next;
+          });
+        }}
         onClose={() => setPageToolsOpen(false)}
+        onToggleLiteMode={handleToggleLiteMode}
+        onUpdateEyeCare={(next) => {
+          setEyeCare(next);
+          if (next.mode === 'off') showQuickToast('Đã tắt bộ lọc bảo vệ mắt');
+          else if (next.mode === 'schedule') showQuickToast('Bảo vệ mắt tự động: 19:00 – 06:00');
+        }}
+        onToggleDarkWeb={() => {
+          const next = !darkWeb;
+          setDarkWeb(next);
+          if (activeTab.url.startsWith('http')) {
+            const dom = extractDomain(activeTab.url);
+            if (dom) updateSiteRule(dom, { darkWeb: next ? true : undefined });
+          }
+          showQuickToast(next ? 'Đã bật nền tối riêng cho trang này' : 'Đã tắt nền tối trang này');
+        }}
+        onCleanDuplicateTabs={cleanDuplicateTabs}
+        onOpenFlashcards={() => setFlashcardsOpen(true)}
+        onSleepBackgroundTabs={() => {
+          const slept = sleepBackgroundTabs();
+          showQuickToast(
+            slept > 0 ? `Đã ngủ đông ${slept} tab nền để giải phóng RAM` : 'Không có tab nền nào cần ngủ đông'
+          );
+        }}
+        onSelectRenderMode={(mode) => toggleRenderMode(activeTab.id, mode)}
+        onCaptureScreenshot={() => void handleCaptureScreenshot()}
+        onOpenMediaDownloader={() => setMediaPopoverOpen(true)}
+        onToggleMiniAppRail={() => setMiniAppRailVisible((v) => !v)}
         onSetAutoRefresh={handleSetAutoRefresh}
         onBurnCurrentSite={handleBurnCurrentSite}
         onOpenQr={(url) => setQuickQr({ value: url, title: activeTab.title || 'Mã QR trang hiện tại' })}
+        onTranslatePage={handleTranslateActivePage}
+        onOpenSiteAsApp={handleOpenSiteAsApp}
         onTriggerBossKey={() => setBossKeyOpen(true)}
         onOpenTempMail={() => setTempMailOpen(true)}
         onToggleDemoMode={() => setDemoMode((v) => !v)}
@@ -4383,6 +5924,79 @@ export default function App() {
           saveFormDrafts([]);
         }}
       />
+
+      {/* Eye-Care Blue-Light Warm Overlay (zero-interference pointer-events-none) */}
+      {eyeCareActive && (
+        <div
+          aria-hidden="true"
+          style={{
+            backgroundColor: `rgba(255, 166, 62, ${(eyeCare.warmth * 0.0062).toFixed(3)})`,
+            mixBlendMode: 'multiply',
+          }}
+          className="fixed inset-0 z-[9999] pointer-events-none transition-opacity duration-300"
+        />
+      )}
+
+      {/* Sleek Floating Tab Hover Preview Card */}
+      {hoveredTabPreview &&
+        (() => {
+          const previewTab = tabs.find((t) => t.id === hoveredTabPreview.tabId);
+          if (!previewTab) return null;
+          const domain = /^https?:\/\//i.test(previewTab.url)
+            ? extractDomain(previewTab.url)
+            : previewTab.url === 'imix://settings'
+            ? 'Cài đặt iMix'
+            : 'Tab mới iMix';
+          return (
+            <div
+              style={{ left: hoveredTabPreview.x, top: hoveredTabPreview.y }}
+              className="fixed z-50 w-68 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl p-3 pointer-events-none text-slate-900 dark:text-slate-100"
+            >
+              <div className="flex items-start gap-2.5">
+                <div className="mt-0.5 shrink-0">
+                  <SiteFavicon
+                    url={previewTab.url}
+                    explicitSrc={previewTab.faviconUrl}
+                    title={previewTab.title}
+                    size="md"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold leading-snug line-clamp-2">
+                    {demoMode && previewTab.id !== activeTab.id ? 'Tab riêng tư' : previewTab.title}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                    {domain}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[10px]">
+                <span className="font-medium text-slate-500 dark:text-slate-400">
+                  {previewTab.isSleeping
+                    ? 'Đang ngủ đông (0 MB RAM)'
+                    : previewTab.isMuted
+                    ? 'Đã tắt tiếng'
+                    : previewTab.isAudible
+                    ? 'Đang phát âm thanh'
+                    : previewTab.isLoading
+                    ? 'Đang tải trang...'
+                    : previewTab.adsBlockedCount > 0
+                    ? `Đã chặn ${previewTab.adsBlockedCount} quảng cáo`
+                    : 'Đang hoạt động'}
+                </span>
+                <span className="text-slate-400">Giữa chuột để đóng</span>
+              </div>
+            </div>
+          );
+        })()}
+
+      {/* Lightweight Status Toast (Lite Mode / RAM Clean / Clipboard Notice) */}
+      {quickToast && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full bg-slate-900/95 dark:bg-slate-800 text-white text-xs font-medium shadow-xl border border-slate-700/80 flex items-center gap-2 pointer-events-none">
+          <Zap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <span>{quickToast}</span>
+        </div>
+      )}
 
       {/* Drop Shelf / Pinboard Drawer */}
       <DropShelfModal

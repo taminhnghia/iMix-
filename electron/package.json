@@ -65,7 +65,6 @@
       "installerIcon": "icon.ico",
       "uninstallerIcon": "icon.ico",
       "installerHeaderIcon": "icon.ico",
-      "include": "build/installer.nsh",
       "runAfterFinish": true
     },
     "mac": {

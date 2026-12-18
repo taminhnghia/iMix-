@@ -6,12 +6,15 @@ import {
   Copy,
   Download,
   Eraser,
+  Hash,
+  Highlighter,
   Pencil,
   RotateCcw,
   Square,
   StickyNote,
   Type,
   Undo2,
+  Upload,
   X,
 } from 'lucide-react';
 import { getDesktopBridge } from '../lib/desktopBridge';
@@ -24,7 +27,7 @@ interface ScreenshotModalProps {
   onSaveToNote: (title: string, content: string, sourceUrl: string) => void;
 }
 
-type DrawTool = 'arrow' | 'rect' | 'pen' | 'blur' | 'text';
+type DrawTool = 'blur' | 'arrow' | 'rect' | 'highlight' | 'number' | 'pen' | 'text';
 
 interface StrokeOp {
   tool: DrawTool;
@@ -118,15 +121,18 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [tool, setTool] = useState<DrawTool>('arrow');
+  const [tool, setTool] = useState<DrawTool>('blur');
   const [color, setColor] = useState<string>('#ef4444');
   const [ops, setOps] = useState<StrokeOp[]>([]);
   const [activeOp, setActiveOp] = useState<StrokeOp | null>(null);
   const [pendingText, setPendingText] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState('');
+  const [customImageUrl, setCustomImageUrl] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseImageRef = useRef<HTMLImageElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const activeSourceUrl = customImageUrl || dataUrl;
 
   const renderCanvas = useCallback(
     (allOps: StrokeOp[], previewOp: StrokeOp | null) => {
@@ -177,6 +183,27 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
           }
           ctx.stroke();
           ctx.restore();
+        } else if (op.tool === 'highlight') {
+          ctx.save();
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.38)';
+          ctx.fillRect(p0.x, p0.y, pLast.x - p0.x, pLast.y - p0.y);
+          ctx.restore();
+        } else if (op.tool === 'number' && op.text) {
+          ctx.save();
+          const radius = Math.max(15, Math.round(canvas.width / 68));
+          ctx.fillStyle = op.color;
+          ctx.beginPath();
+          ctx.arc(p0.x, p0.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `700 ${Math.round(radius * 1.15)}px system-ui, -apple-system, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(op.text, p0.x, p0.y + 1);
+          ctx.restore();
         } else if (op.tool === 'text' && op.text) {
           ctx.save();
           const fontSize = Math.max(18, Math.round(canvas.width / 42));
@@ -196,7 +223,11 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
   );
 
   useEffect(() => {
-    if (!dataUrl) return;
+    setCustomImageUrl(null);
+  }, [dataUrl]);
+
+  useEffect(() => {
+    if (!activeSourceUrl) return;
     setOps([]);
     setActiveOp(null);
     setPendingText(null);
@@ -212,8 +243,35 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
         renderCanvas([], null);
       }
     };
-    img.src = dataUrl;
-  }, [dataUrl, renderCanvas]);
+    img.src = activeSourceUrl;
+  }, [activeSourceUrl, renderCanvas]);
+
+  // Allow Ctrl+V pasting any external screenshot straight into the Blur/Annotate Studio
+  useEffect(() => {
+    if (!dataUrl) return;
+    const onPaste = (ev: ClipboardEvent) => {
+      const items = ev.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i += 1) {
+        if (items[i].type.startsWith('image/')) {
+          const file = items[i].getAsFile();
+          if (!file) continue;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === 'string') {
+              setCustomImageUrl(reader.result);
+              setSavedNotice('Đã dán ảnh từ clipboard — kéo chuột để làm mờ hoặc chú thích!');
+            }
+          };
+          reader.readAsDataURL(file);
+          ev.preventDefault();
+          break;
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [dataUrl]);
 
   useEffect(() => {
     renderCanvas(ops, activeOp);
@@ -238,6 +296,14 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
     if (tool === 'text') {
       setPendingText(pt);
       setTextDraft('');
+      return;
+    }
+    if (tool === 'number') {
+      const nextStep = ops.filter((o) => o.tool === 'number').length + 1;
+      setOps((prev) => [
+        ...prev,
+        { tool: 'number', color, lineWidth: 3, points: [pt], text: String(nextStep) },
+      ]);
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -398,10 +464,12 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
           <div className="flex flex-wrap items-center gap-1">
             {(
               [
+                { id: 'blur', label: 'Làm mờ che', icon: Eraser },
                 { id: 'arrow', label: 'Mũi tên', icon: ArrowUpRight },
                 { id: 'rect', label: 'Khoanh vùng', icon: Square },
+                { id: 'highlight', label: 'Bôi sáng', icon: Highlighter },
+                { id: 'number', label: 'Đánh số 1-2-3', icon: Hash },
                 { id: 'pen', label: 'Bút vẽ', icon: Pencil },
-                { id: 'blur', label: 'Làm mờ che', icon: Eraser },
                 { id: 'text', label: 'Chữ', icon: Type },
               ] as Array<{ id: DrawTool; label: string; icon: React.ComponentType<{ className?: string }> }>
             ).map((t) => {
@@ -412,9 +480,11 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => setTool(t.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-sky-600 text-white shadow-xs'
+                      ? t.id === 'blur'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-sky-600 text-white shadow-xs'
                       : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -426,6 +496,33 @@ export const ScreenshotModal: React.FC<ScreenshotModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === 'string') {
+                    setCustomImageUrl(reader.result);
+                    setSavedNotice('Đã nạp ảnh từ máy — chọn Làm mờ che để che số nhạy cảm!');
+                  }
+                };
+                reader.readAsDataURL(f);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="Mở ảnh từ máy hoặc nhấn Ctrl+V để dán ảnh chụp"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Nạp ảnh / Ctrl+V
+            </button>
             <div className="flex items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-800">
               {COLORS.map((c) => (
                 <button

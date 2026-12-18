@@ -77,11 +77,15 @@ export function useCloudSync() {
   }));
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => {
     const saved = readLocal<BookmarkItem[]>(LOCAL_KEYS.bookmarks, DEFAULT_BOOKMARKS);
-    const migratedKey = 'kairo_default_bookmarks_v2';
+    const migratedKey = 'kairo_default_bookmarks_v3';
     if (localStorage.getItem(migratedKey) !== '1') {
       localStorage.setItem(migratedKey, '1');
       const customBookmarks = saved.filter((b) => !LEGACY_DEFAULT_BOOKMARK_IDS.has(b.id));
-      const next = [...DEFAULT_BOOKMARKS, ...customBookmarks];
+      const existingUrls = new Set(customBookmarks.map((b) => b.url.toLowerCase()));
+      const missingDefaults = DEFAULT_BOOKMARKS.filter(
+        (d) => !existingUrls.has(d.url.toLowerCase())
+      );
+      const next = [...customBookmarks, ...missingDefaults];
       localStorage.setItem(LOCAL_KEYS.bookmarks, JSON.stringify(next));
       return next;
     }

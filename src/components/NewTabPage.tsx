@@ -1,18 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Check,
   EyeOff,
+  Flame,
   Globe,
+  GraduationCap,
+  Headphones,
   Laptop,
   Lock,
   Newspaper,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   StickyNote,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import {
   BookmarkItem,
@@ -20,6 +26,7 @@ import {
   NewsstandArticle,
   SyncedDeviceItem,
 } from '../types/browser';
+import type { FlashcardItem, FlashcardRating, FlashcardStreak } from '../lib/flashcards';
 import {
   ACCENT_THEMES,
   BRAND_NAME,
@@ -38,6 +45,11 @@ interface NewTabPageProps {
   currentDeviceId: string;
   totalAdsBlocked: number;
   sleepingTabCount: number;
+  flashcards?: FlashcardItem[];
+  flashcardStreak?: FlashcardStreak;
+  onRateFlashcard?: (id: string, rating: FlashcardRating) => void;
+  onOpenFlashcards?: () => void;
+  onOpenMorningBriefing?: () => void;
   onNavigate: (input: string, preferReader?: boolean) => void;
   onPrefetch?: (url: string) => void;
   onAddBookmark: (input: { title: string; url: string; folder?: string; isPinned?: boolean }) => void;
@@ -65,6 +77,11 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   currentDeviceId,
   totalAdsBlocked,
   sleepingTabCount,
+  flashcards = [],
+  flashcardStreak,
+  onRateFlashcard,
+  onOpenFlashcards,
+  onOpenMorningBriefing,
   onNavigate,
   onPrefetch,
   onAddBookmark,
@@ -83,6 +100,26 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   const [newsCategory, setNewsCategory] = useState<NewsCategory>('tonghop');
   const [newsItems, setNewsItems] = useState<NewsstandArticle[]>([]);
   const [loadingNews, setLoadingNews] = useState(false);
+  const [forceShowNewsInLite, setForceShowNewsInLite] = useState(false);
+  const [microFlipped, setMicroFlipped] = useState(false);
+
+  const dueFlashcard = useMemo(() => {
+    if (flashcards.length === 0) return null;
+    const due = flashcards.find((c) => c.nextReviewAtMs <= Date.now());
+    return due || flashcards[0];
+  }, [flashcards]);
+
+  const speakCardEn = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = 0.95;
+    window.speechSynthesis.speak(u);
+  };
+
+  const isLiteMode = Boolean(settings.liteMode);
+  const shouldLoadNews = !isIncognito && (!isLiteMode || forceShowNewsInLite);
 
   const loadNewsstand = useCallback(async (cat: NewsCategory) => {
     setLoadingNews(true);
@@ -100,10 +137,10 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isIncognito) {
+    if (shouldLoadNews) {
       void loadNewsstand(newsCategory);
     }
-  }, [isIncognito, newsCategory, loadNewsstand]);
+  }, [shouldLoadNews, newsCategory, loadNewsstand]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -128,10 +165,11 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   const wallpaper = WALLPAPERS[settings.wallpaper] || WALLPAPERS.alpine;
   const activeWallpaperImage =
     settings.wallpaper === 'custom' ? customWallpaperUrl : wallpaper.image;
-  const hasWallpaper = !isIncognito && Boolean(activeWallpaperImage) && !imgFailed;
+  // In Lite Mode, skip heavy background wallpaper for 0ms instant New Tab rendering
+  const hasWallpaper = !isIncognito && !isLiteMode && Boolean(activeWallpaperImage) && !imgFailed;
 
   const pinnedBookmarks = useMemo(
-    () => bookmarks.filter((b) => b.isPinned).slice(0, 8),
+    () => bookmarks.filter((b) => b.isPinned).slice(0, 12),
     [bookmarks]
   );
 
@@ -396,8 +434,8 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Nhập địa chỉ web (vd: roarcoffee.vn, vinaoffice.asia, nexoerp.asia) hoặc từ khóa tìm kiếm..."
-                className="flex-1 bg-transparent text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+                placeholder="Nhập địa chỉ web (viecai.asia, hochanh.asia, vista24.asia, nexoerp.asia...) hoặc tìm kiếm..."
+                className="flex-1 bg-transparent text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none select-text"
               />
               <button
                 type="submit"
@@ -494,6 +532,8 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               className={`grid gap-3 ${
                 pinnedBookmarks.length <= 3
                   ? 'grid-cols-1 sm:grid-cols-3'
+                  : pinnedBookmarks.length <= 6
+                  ? 'grid-cols-2 sm:grid-cols-3'
                   : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
               }`}
             >
@@ -545,6 +585,126 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             </div>
           </div>
 
+          {/* 3-Second Passive English Flashcard Micro-Widget with Daily Streak */}
+          {dueFlashcard && onRateFlashcard && (
+            <div
+              className={`rounded-2xl p-4 transition-colors ${
+                hasWallpaper
+                  ? 'bg-slate-950/55 text-white backdrop-blur-md border border-white/15'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-current/10">
+                <div className="flex items-center gap-2 text-xs">
+                  <GraduationCap className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span className="font-semibold">Ôn nhanh tiếng Anh 3 giây</span>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] tabular-nums opacity-80">
+                    <Flame className="w-3 h-3 text-amber-500" />
+                    {flashcardStreak?.streakDays || 0} ngày · {flashcardStreak?.reviewedToday || 0}/{flashcardStreak?.dailyGoal || 5} thẻ
+                  </span>
+                </div>
+                {onOpenFlashcards && (
+                  <button
+                    type="button"
+                    onClick={onOpenFlashcards}
+                    className={`text-[11px] font-medium hover:underline ${
+                      hasWallpaper ? 'text-sky-300' : 'text-sky-600 dark:text-sky-400'
+                    }`}
+                  >
+                    Mở Studio ({flashcards.length} thẻ)
+                  </button>
+                )}
+              </div>
+
+              <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div
+                  onClick={() => setMicroFlipped((v) => !v)}
+                  className="flex-1 min-w-0 cursor-pointer space-y-0.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <p className="font-display text-base font-semibold tracking-tight truncate">
+                      {dueFlashcard.frontEn}
+                    </p>
+                    {dueFlashcard.phonetic && (
+                      <span className="text-xs font-mono opacity-65 truncate">
+                        {dueFlashcard.phonetic}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        speakCardEn(dueFlashcard.frontEn);
+                      }}
+                      title="Nghe phát âm tiếng Anh"
+                      className="p-1 rounded-lg hover:bg-current/10 opacity-80 hover:opacity-100 shrink-0"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {microFlipped ? (
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-medium text-emerald-500 dark:text-emerald-400">
+                        {dueFlashcard.backVi}
+                      </p>
+                      {dueFlashcard.exampleEn && (
+                        <p className="text-[11px] opacity-70 italic truncate">
+                          “{dueFlashcard.exampleEn}”
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] opacity-65">
+                      Bấm để lật xem nghĩa tiếng Việt · Bộ {dueFlashcard.deck}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!microFlipped ? (
+                    <button
+                      type="button"
+                      onClick={() => setMicroFlipped(true)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${
+                        hasWallpaper
+                          ? 'bg-white/15 hover:bg-white/25 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      Lật xem nghĩa
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRateFlashcard(dueFlashcard.id, 'again');
+                          setMicroFlipped(false);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-rose-500/25 whitespace-nowrap"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Chưa nhớ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRateFlashcard(dueFlashcard.id, 'good');
+                          setMicroFlipped(false);
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Đã thuộc
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {otherDevices.length > 0 && (
             <div
               className={`rounded-2xl p-4 space-y-2.5 ${
@@ -582,7 +742,19 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             </div>
           )}
 
-          {/* iMix Daily Newsstand (Ad-Free Aggregated News Feed) */}
+          {/* iMix Daily Newsstand (Paused automatically in Lite Mode for 0ms launch, 1-click loadable) */}
+          {isLiteMode && !forceShowNewsInLite ? (
+            <div className="pt-2 flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => setForceShowNewsInLite(true)}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <Newspaper className="w-3.5 h-3.5 text-emerald-500" />
+                Chế độ Siêu nhẹ đang tạm ẩn bảng tin · Bấm để tải tin nhanh
+              </button>
+            </div>
+          ) : (
           <div className="space-y-3 pt-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div
@@ -592,6 +764,20 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               >
                 <Newspaper className="w-3.5 h-3.5 text-blue-500" />
                 <span>Bảng tin nhanh không quảng cáo</span>
+                {onOpenMorningBriefing && (
+                  <button
+                    type="button"
+                    onClick={onOpenMorningBriefing}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                      hasWallpaper
+                        ? 'bg-amber-500/90 hover:bg-amber-500 text-white'
+                        : 'bg-amber-500/12 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    <Headphones className="w-3 h-3" />
+                    Nghe Tin Sáng
+                  </button>
+                )}
               </div>
               <div className="flex items-center gap-1">
                 {NEWS_CATEGORIES.map((cat) => (
@@ -683,6 +869,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               </div>
             )}
           </div>
+          )}
         </div>
 
         {/* Quiet bottom privacy strip */}

@@ -144,6 +144,14 @@ const AD_DOM_SELECTOR_COMBINED = [
   '[class*="sponsored-content"]',
   '[class*="cookie-banner" i]',
   '[id*="cookie-consent" i]',
+  '#onetrust-banner-sdk',
+  '#onetrust-consent-sdk',
+  '#CybotCookiebotDialog',
+  '.qc-cmp2-container',
+  '.fc-consent-root',
+  '#didomi-host',
+  '#onesignal-slidedown-container',
+  '[class*="onesignal-slidedown" i]',
   '[data-ad-slot]',
   '[data-ad-client]',
   '[aria-label*="advertisement" i]',
@@ -2145,6 +2153,149 @@ export function createApiApp() {
     });
   });
 
+  // SSRF-safe Custom RSS / Atom Feed Parser for Morning Audio Briefing
+  const customRssCache = new Map<
+    string,
+    { timestamp: number; feedTitle: string; items: Array<{ id: string; title: string; url: string; summary: string; publishedAt: string; source: string }> }
+  >();
+
+  app.get('/api/rss', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 600) {
+      res.status(400).json({ error: 'Thiếu đường dẫn RSS hợp lệ.' });
+      return;
+    }
+
+    let safeUrl: URL;
+    try {
+      safeUrl = await assertSafeExternalUrl(rawUrl, false);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'URL RSS không được phép.' });
+      return;
+    }
+
+    const cacheKey = safeUrl.toString();
+    const cached = customRssCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < 5 * 60_000) {
+      res.json({ feedTitle: cached.feedTitle, items: cached.items, fromCache: true });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      let currentUrl = cacheKey;
+      let upstream: Response | null = null;
+      for (let hop = 0; hop < 4; hop += 1) {
+        const resp = await fetch(currentUrl, {
+          signal: controller.signal,
+          redirect: 'manual',
+          headers: {
+            'User-Agent': 'iMixBrowser/2.2 (+https://imix.asia)',
+            Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',
+          },
+        });
+        if (resp.status >= 300 && resp.status < 400) {
+          const loc = resp.headers.get('location');
+          if (!loc) {
+            upstream = resp;
+            break;
+          }
+          const nextResolved = new URL(loc, currentUrl).toString();
+          const verified = await assertSafeExternalUrl(nextResolved, false);
+          currentUrl = verified.toString();
+          continue;
+        }
+        upstream = resp;
+        break;
+      }
+      clearTimeout(timer);
+      if (!upstream || !upstream.ok) {
+        res.status(502).json({ error: `Không đọc được RSS (HTTP ${upstream?.status || 502}).` });
+        return;
+      }
+      const xml = (await upstream.text()).slice(0, 600_000);
+      const $ = cheerio.load(xml, { xmlMode: true });
+      const feedTitle =
+        $('channel > title').first().text().trim() ||
+        $('feed > title').first().text().trim() ||
+        safeUrl.hostname;
+
+      const items: Array<{
+        id: string;
+        title: string;
+        url: string;
+        summary: string;
+        publishedAt: string;
+        source: string;
+      }> = [];
+      const seen = new Set<string>();
+
+      const pushEntry = (rawTitle: string, rawLink: string, rawDesc: string, rawDate: string) => {
+        const cleanTitle = rawTitle.replace(/\s+/g, ' ').trim();
+        let cleanLink = rawLink.trim();
+        if (cleanLink && !/^https?:\/\//i.test(cleanLink)) {
+          try {
+            cleanLink = new URL(cleanLink, safeUrl.origin).toString();
+          } catch {
+            cleanLink = '';
+          }
+        }
+        if (!cleanTitle || !cleanLink || !/^https?:\/\//i.test(cleanLink) || seen.has(cleanLink)) return;
+        seen.add(cleanLink);
+        const summaryText = cheerio
+          .load(rawDesc || '')
+          .text()
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 260);
+        items.push({
+          id: `rss-${Buffer.from(cleanLink).toString('base64').slice(0, 16)}`,
+          title: cleanTitle.slice(0, 220),
+          url: cleanLink,
+          summary: summaryText,
+          publishedAt: rawDate.trim() || new Date().toISOString(),
+          source: feedTitle.slice(0, 48),
+        });
+      };
+
+      $('item').each((_, el) => {
+        if (items.length >= 16) return false;
+        const $el = $(el);
+        pushEntry(
+          $el.find('title').first().text(),
+          $el.find('link').first().text(),
+          $el.find('description').first().text(),
+          $el.find('pubDate').first().text()
+        );
+      });
+
+      if (items.length === 0) {
+        $('entry').each((_, el) => {
+          if (items.length >= 16) return false;
+          const $el = $(el);
+          const linkHref =
+            $el.find('link[rel="alternate"]').attr('href') ||
+            $el.find('link').first().attr('href') ||
+            $el.find('link').first().text();
+          pushEntry(
+            $el.find('title').first().text(),
+            linkHref || '',
+            $el.find('summary').first().text() || $el.find('content').first().text(),
+            $el.find('updated').first().text() || $el.find('published').first().text()
+          );
+        });
+      }
+
+      if (customRssCache.size > 60) customRssCache.clear();
+      customRssCache.set(cacheKey, { timestamp: Date.now(), feedTitle, items });
+      res.json({ feedTitle, items, fromCache: false });
+    } catch {
+      clearTimeout(timer);
+      res.status(502).json({ error: 'Không thể tải nguồn RSS này lúc này.' });
+    }
+  });
+
   // Inline Instant Translate Endpoint (fast cached multi-provider translation for highlighted text)
   app.get('/api/translate', async (req, res) => {
     const rawText = typeof req.query.text === 'string' ? req.query.text.trim().slice(0, 600) : '';
@@ -2258,6 +2409,150 @@ export function createApiApp() {
     }
 
     res.status(502).json({ error: 'Dịch vụ dịch tạm thời bận, vui lòng thử lại sau.' });
+  });
+
+  // Smart Page Extractor: extracts tables (CSV/Excel ready), emails, Vietnamese/global phones, images, TOC headings & file links
+  app.get('/api/extract', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+      res.status(400).json({ error: 'Vui lòng mở một trang web hợp lệ (http/https) để trích xuất.' });
+      return;
+    }
+
+    const startedAt = Date.now();
+    try {
+      const fetched = await safeFetchHtml(rawUrl, false, false);
+      const $ = cheerio.load(fetched.html);
+      const finalUrl = fetched.finalUrl;
+      const pageTitle = ($('title').first().text() || '').replace(/\s+/g, ' ').trim() || finalUrl;
+
+      // Remove script/style/noscript noise before text extraction
+      $('script, style, noscript, svg, template').remove();
+
+      // 1. Extract HTML Tables (clean headers & rows)
+      const tables: Array<{ title: string; headers: string[]; rows: string[][] }> = [];
+      $('table').each((idx, tbl) => {
+        if (tables.length >= 15) return;
+        const $tbl = $(tbl);
+        const headers: string[] = [];
+        const rows: string[][] = [];
+
+        $tbl.find('thead tr').first().find('th, td').each((_, cell) => {
+          headers.push($(cell).text().replace(/\s+/g, ' ').trim());
+        });
+
+        $tbl.find('tbody tr, > tr').each((rIdx, tr) => {
+          if (rows.length >= 120) return;
+          const cells: string[] = [];
+          $(tr).find('th, td').each((_, cell) => {
+            cells.push($(cell).text().replace(/\s+/g, ' ').trim());
+          });
+          if (cells.length === 0 || cells.every((c) => !c)) return;
+          if (headers.length === 0 && rIdx === 0 && $(tr).find('th').length > 0) {
+            headers.push(...cells);
+          } else {
+            rows.push(cells);
+          }
+        });
+
+        if (rows.length > 0 && (headers.length >= 2 || (rows[0] && rows[0].length >= 2))) {
+          const caption = $tbl.find('caption').first().text().replace(/\s+/g, ' ').trim();
+          tables.push({
+            title: caption || `Bảng dữ liệu #${idx + 1}`,
+            headers,
+            rows,
+          });
+        }
+      });
+
+      // 2. Extract Emails & Phone Numbers (VN & International)
+      const bodyText = ($('body').text() || '').replace(/\s+/g, ' ');
+      const emailSet = new Set<string>();
+      const mailMatches = bodyText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,12}/g) || [];
+      for (const m of mailMatches) {
+        const clean = m.toLowerCase();
+        if (!/\.(png|jpg|jpeg|webp|svg|gif|css|js)$/i.test(clean) && emailSet.size < 80) {
+          emailSet.add(clean);
+        }
+      }
+      $('a[href^="mailto:"]').each((_, el) => {
+        const href = ($(el).attr('href') || '').replace(/^mailto:/i, '').split('?')[0].trim().toLowerCase();
+        if (href && href.includes('@') && emailSet.size < 80) emailSet.add(href);
+      });
+
+      const phoneSet = new Set<string>();
+      $('a[href^="tel:"]').each((_, el) => {
+        const num = ($(el).attr('href') || '').replace(/^tel:/i, '').trim();
+        if (num.replace(/\D/g, '').length >= 8 && phoneSet.size < 80) phoneSet.add(num);
+      });
+      const phoneMatches =
+        bodyText.match(/(?:\+84|0)(?:[\s.-]?\d){8,10}\b|\b1[89]00[\s.-]?\d{4,6}\b/g) || [];
+      for (const rawPhone of phoneMatches) {
+        const digits = rawPhone.replace(/\D/g, '');
+        if (digits.length >= 8 && digits.length <= 12 && phoneSet.size < 80) {
+          phoneSet.add(rawPhone.trim());
+        }
+      }
+
+      // 3. Extract Images (deduplicated absolute URLs)
+      const imageSeen = new Set<string>();
+      const images: Array<{ src: string; alt: string }> = [];
+      $('img').each((_, img) => {
+        if (images.length >= 60) return;
+        const rawSrc =
+          $(img).attr('data-src') ||
+          $(img).attr('data-original') ||
+          $(img).attr('src') ||
+          '';
+        const resolved = resolveSafeUrl(rawSrc, finalUrl);
+        if (!resolved || imageSeen.has(resolved)) return;
+        if (/^data:image\/svg|pixel\.gif|spacer\.gif|1x1/i.test(resolved)) return;
+        imageSeen.add(resolved);
+        images.push({
+          src: resolved,
+          alt: ($(img).attr('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+        });
+      });
+
+      // 4. Extract Headings (TOC) & Downloadable File Links
+      const headings: Array<{ level: string; text: string }> = [];
+      $('h1, h2, h3').each((_, h) => {
+        if (headings.length >= 50) return;
+        const text = $(h).text().replace(/\s+/g, ' ').trim();
+        if (text.length >= 3 && text.length <= 220) {
+          headings.push({ level: (h.tagName || 'h2').toLowerCase(), text });
+        }
+      });
+
+      const fileSeen = new Set<string>();
+      const files: Array<{ text: string; url: string; ext: string }> = [];
+      $('a[href]').each((_, a) => {
+        if (files.length >= 50) return;
+        const resolved = resolveSafeUrl($(a).attr('href'), finalUrl);
+        if (!resolved || fileSeen.has(resolved)) return;
+        const extMatch = resolved.split('?')[0].match(/\.(pdf|xlsx?|docx?|pptx?|csv|zip|rar|7z|mp4|mp3|apk|exe|dmg)$/i);
+        if (!extMatch) return;
+        fileSeen.add(resolved);
+        const label = $(a).text().replace(/\s+/g, ' ').trim() || resolved.split('/').pop() || 'Tệp tải xuống';
+        files.push({ text: label.slice(0, 120), url: resolved, ext: extMatch[1].toUpperCase() });
+      });
+
+      res.json({
+        url: finalUrl,
+        title: pageTitle,
+        tables,
+        emails: Array.from(emailSet),
+        phones: Array.from(phoneSet),
+        images,
+        headings,
+        files,
+        loadTimeMs: Date.now() - startedAt,
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Không thể phân tích trang web này.',
+      });
+    }
   });
 
   app.get('/api/youtube', async (req, res) => {
@@ -3385,6 +3680,219 @@ export function createApiApp() {
     } catch {
       return res.status(502).json({ ok: false, error: 'Không thể kết nối máy chủ hộp thư tạm.', messages: [] });
     }
+  });
+
+  // Live Omnibox Search Autocomplete Suggestions (cached 2 min, 1.8s timeout, zero tracking)
+  const suggestMemCache = new Map<string, { items: string[]; ts: number }>();
+  app.get('/api/suggest', async (req, res) => {
+    const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (rawQ.length < 2 || rawQ.length > 90) {
+      return res.json({ suggestions: [] });
+    }
+    const cacheKey = rawQ.toLowerCase();
+    const cached = suggestMemCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < 120_000) {
+      return res.json({ suggestions: cached.items });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    try {
+      const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&q=${encodeURIComponent(rawQ)}`;
+      const upstream = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+      });
+      if (!upstream.ok) {
+        return res.json({ suggestions: [] });
+      }
+      const data = (await upstream.json()) as unknown[];
+      const rawList = Array.isArray(data?.[1]) ? data[1] : [];
+      const suggestions = rawList
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim())
+        .filter((s) => s.toLowerCase() !== cacheKey)
+        .slice(0, 5);
+      if (suggestMemCache.size > 150) suggestMemCache.clear();
+      suggestMemCache.set(cacheKey, { items: suggestions, ts: Date.now() });
+      return res.json({ suggestions });
+    } catch {
+      return res.json({ suggestions: [] });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  const faviconCache = new Map<
+    string,
+    { expiresAt: number; contentType: string; data: Buffer | null }
+  >();
+
+  app.get('/api/favicon', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 500) {
+      res.status(400).end();
+      return;
+    }
+
+    let safeTarget: URL;
+    try {
+      safeTarget = await assertSafeExternalUrl(rawUrl, false);
+    } catch {
+      res.status(400).end();
+      return;
+    }
+
+    const cacheKey = safeTarget.hostname.toLowerCase();
+    const cached = faviconCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      if (!cached.data) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (cached.contentType.includes('svg')) {
+        res.setHeader('Content-Security-Policy', 'sandbox');
+      }
+      res.send(cached.data);
+      return;
+    }
+
+    const candidates: string[] = [];
+    const addCandidate = (href: string | undefined, base: string) => {
+      if (!href || href.startsWith('data:')) return;
+      try {
+        const resolved = new URL(href.trim(), base).toString();
+        if (/^https?:\/\//i.test(resolved) && !candidates.includes(resolved)) {
+          candidates.push(resolved);
+        }
+      } catch {
+        // ignore invalid icon href
+      }
+    };
+
+    try {
+      const htmlController = new AbortController();
+      const htmlTimer = setTimeout(() => htmlController.abort(), 3500);
+      const htmlRes = await fetch(safeTarget.origin, {
+        signal: htmlController.signal,
+        redirect: 'follow',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+        },
+      });
+      clearTimeout(htmlTimer);
+
+      if (htmlRes.ok) {
+        const finalOrigin = htmlRes.url || safeTarget.origin;
+        const rawHtml = (await htmlRes.text()).slice(0, 220_000);
+        const $ = cheerio.load(rawHtml);
+
+        const scored: Array<{ href: string; score: number }> = [];
+        $('link[rel]').each((_, el) => {
+          const rel = ($(el).attr('rel') || '').toLowerCase();
+          const href = $(el).attr('href');
+          if (!href) return;
+          if (!rel.includes('icon')) return;
+          let score = 10;
+          if (rel.includes('apple-touch-icon')) score += 15;
+          if (/\.svg(\?|$)/i.test(href)) score += 30;
+          else if (/\.png(\?|$)/i.test(href)) score += 20;
+          const sizes = $(el).attr('sizes') || '';
+          const sizeMatch = sizes.match(/(\d+)x\1/);
+          if (sizeMatch) {
+            const dim = Number(sizeMatch[1]);
+            if (dim >= 64 && dim <= 256) score += 18;
+            else if (dim >= 32) score += 12;
+          }
+          scored.push({ href, score });
+        });
+
+        scored.sort((a, b) => b.score - a.score);
+        for (const item of scored.slice(0, 6)) {
+          addCandidate(item.href, finalOrigin);
+        }
+      }
+    } catch {
+      // continue to direct well-known icon paths
+    }
+
+    addCandidate('/favicon.svg', safeTarget.origin);
+    addCandidate('/icon.svg', safeTarget.origin);
+    addCandidate('/apple-touch-icon.png', safeTarget.origin);
+    addCandidate('/favicon.ico', safeTarget.origin);
+
+    for (const candidateUrl of candidates.slice(0, 6)) {
+      try {
+        await assertSafeExternalUrl(candidateUrl, false);
+        const iconController = new AbortController();
+        const iconTimer = setTimeout(() => iconController.abort(), 3000);
+        const iconRes = await fetch(candidateUrl, {
+          signal: iconController.signal,
+          redirect: 'follow',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            Accept: 'image/*,*/*;q=0.5',
+          },
+        });
+        clearTimeout(iconTimer);
+
+        if (!iconRes.ok) continue;
+        const ct = (iconRes.headers.get('content-type') || '').toLowerCase();
+        const isSvg = ct.includes('svg') || /\.svg(\?|$)/i.test(candidateUrl);
+        const isImage =
+          ct.startsWith('image/') ||
+          (ct.includes('octet-stream') && /\.(ico|png|svg|webp|jpg|jpeg)(\?|$)/i.test(candidateUrl));
+        if (!isImage && !isSvg) continue;
+
+        const arrayBuf = await iconRes.arrayBuffer();
+        if (arrayBuf.byteLength < 64 || arrayBuf.byteLength > 450_000) continue;
+
+        const buf = Buffer.from(arrayBuf);
+        // Guard against SPA HTML fallback returning text/html or <!doctype
+        const headSample = buf.subarray(0, 64).toString('utf8').trim().toLowerCase();
+        if (headSample.startsWith('<!doctype html') || headSample.startsWith('<html')) {
+          continue;
+        }
+
+        const finalType = isSvg
+          ? 'image/svg+xml'
+          : ct.startsWith('image/')
+          ? ct.split(';')[0]
+          : 'image/x-icon';
+
+        if (faviconCache.size > 300) faviconCache.clear();
+        faviconCache.set(cacheKey, {
+          expiresAt: Date.now() + 86_400_000,
+          contentType: finalType,
+          data: buf,
+        });
+
+        res.setHeader('Content-Type', finalType);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        if (finalType.includes('svg')) {
+          res.setHeader('Content-Security-Policy', 'sandbox');
+        }
+        res.send(buf);
+        return;
+      } catch {
+        // try next candidate
+      }
+    }
+
+    if (faviconCache.size > 300) faviconCache.clear();
+    faviconCache.set(cacheKey, {
+      expiresAt: Date.now() + 600_000,
+      contentType: 'application/octet-stream',
+      data: null,
+    });
+    res.status(404).end();
   });
 
   app.get('/api/health', (_req, res) => {

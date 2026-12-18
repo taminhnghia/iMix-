@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { extractDomain, getFaviconUrl } from '../lib/browserData';
+import { extractDomain, getFaviconCandidates } from '../lib/browserData';
 
 interface SiteFaviconProps {
   url: string;
@@ -17,11 +17,22 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
   size = 'sm',
   inverted = false,
 }) => {
-  const [failed, setFailed] = useState(false);
-  const src = explicitSrc || getFaviconUrl(url);
+  const candidates = useMemo(() => getFaviconCandidates(url, explicitSrc), [url, explicitSrc]);
+  const [candidateIndex, setCandidateIndex] = useState(0);
+
+  // Reset cascade cleanly whenever target URL or explicit favicon changes
+  useEffect(() => {
+    setCandidateIndex(0);
+  }, [url, explicitSrc]);
+
+  const src = candidates[candidateIndex] || null;
   const dimClass = size === 'md' ? 'w-9 h-9 rounded-xl text-sm' : 'w-4 h-4 rounded text-[10px]';
 
-  if (!src || failed) {
+  const handleError = () => {
+    setCandidateIndex((prev) => prev + 1);
+  };
+
+  if (!src) {
     if (size === 'sm') {
       return <Globe className="w-3.5 h-3.5 opacity-65 shrink-0" />;
     }
@@ -52,7 +63,8 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
           src={src}
           alt={title || extractDomain(url)}
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          loading="lazy"
+          onError={handleError}
           className="w-full h-full object-contain rounded-sm"
         />
       </div>
@@ -64,8 +76,9 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
       src={src}
       alt=""
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className="w-3.5 h-3.5 rounded-xs object-contain shrink-0"
+      loading="lazy"
+      onError={handleError}
+      className="w-4 h-4 rounded-xs object-contain shrink-0"
     />
   );
 };

@@ -51,6 +51,7 @@ import type { UrlRoutingRule } from '../lib/powerTools';
 import { getDesktopBridge, type DesktopExtensionItem } from '../lib/desktopBridge';
 import { ImixLogo, IMIX_AVATAR_URL, IMIX_OG_THUMBNAIL_URL, IMIX_DOMAIN } from './ImixLogo';
 import { useLatestImixRelease } from '../lib/releases';
+import { exportBookmarksToHtml } from '../lib/bookmarkImport';
 
 export type SettingsSectionId =
   | 'profiles'
@@ -80,6 +81,7 @@ interface BrowserSettingsViewProps {
   searchEngine: SearchEngineId;
   startupBehavior: StartupBehavior;
   startupUrls?: string[];
+  bookmarks?: Array<{ id: string; title: string; url: string; folder: string; isPinned: boolean; createdAtMs: number }>;
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
   onSetMiniAppRailVisible: (visible: boolean) => void;
   onSetSearchEngine: (engine: SearchEngineId) => void;
@@ -175,21 +177,26 @@ const SECTIONS: Array<{
 ];
 
 const SHORTCUTS_LIST: Array<{ keys: string; desc: string }> = [
-  { keys: 'Shift + Click', desc: 'Xem trước nhanh liên kết (Little Preview) không rời trang hiện tại' },
-  { keys: 'Alt + V', desc: 'Mở Kho Clipboard & Mẫu văn bản nhanh (Snippets Vault)' },
-  { keys: 'Alt + B', desc: 'Phím ẩn nhanh (Boss Key) chuyển sang màn hình công việc trung tính' },
-  { keys: 'Alt + M', desc: 'Bật/Tắt Chế độ Chia sẻ màn hình an toàn (Demo Mode & Vẽ ô che mờ)' },
-  { keys: 'Alt + N', desc: 'Ghi chú kèm mốc thời gian khi đang xem video YouTube' },
-  { keys: 'Ctrl + ,', desc: 'Mở nhanh trang Cài đặt trình duyệt (imix://settings)' },
-  { keys: 'Ctrl + K', desc: 'Mở Bảng Lệnh nhanh (tìm tab, mở web, chuyển nhanh)' },
-  { keys: 'Ctrl + T / Alt + T', desc: 'Mở tab mới' },
+  { keys: 'Ctrl + 1 .. 9', desc: 'Chuyển nhanh tới Tab thứ 1 đến 9 (Ctrl+9 tới tab cuối)' },
+  { keys: 'Ctrl + Tab / Ctrl + Shift + Tab', desc: 'Chuyển sang tab kế tiếp / tab liền trước' },
+  { keys: 'Chuột giữa lên Tab', desc: 'Đóng nhanh tab bất kỳ (hoặc kéo-thả tab để sắp xếp lại)' },
+  { keys: 'F5 / Ctrl + R', desc: 'Tải lại trang hiện tại' },
+  { keys: 'Alt + ← / Alt + →', desc: 'Quay lại / Tiến tới trong lịch sử tab' },
+  { keys: 'Ctrl + L', desc: 'Chọn nhanh thanh địa chỉ để gõ hoặc dán link' },
+  { keys: 'Ctrl + Shift + V', desc: 'Dán địa chỉ từ clipboard và truy cập ngay (Paste & Go)' },
+  { keys: 'Ctrl + D', desc: 'Lưu / Bỏ lưu dấu trang hiện tại' },
+  { keys: 'Ctrl + H', desc: 'Mở nhanh Lịch sử duyệt web' },
+  { keys: 'Ctrl + J', desc: 'Mở nhanh Trình quản lý tệp tải xuống' },
+  { keys: 'Ctrl + + / - / 0', desc: 'Phóng to / Thu nhỏ / Đặt lại tỷ lệ 100%' },
+  { keys: 'Ctrl + T / Alt + T', desc: 'Mở tab mới siêu tốc' },
   { keys: 'Ctrl + W', desc: 'Đóng tab hiện tại (trên bản Desktop)' },
   { keys: 'Ctrl + Shift + T', desc: 'Khôi phục ngay tab vừa lỡ tay đóng' },
-  { keys: 'Ctrl + L', desc: 'Chọn nhanh thanh địa chỉ để gõ web / tìm kiếm' },
+  { keys: 'Ctrl + K', desc: 'Mở Bảng Lệnh nhanh (tìm tab, mở web, chuyển nhanh)' },
   { keys: 'Ctrl + F', desc: 'Tìm từ khóa trên trang web hiện tại' },
   { keys: 'Ctrl + Shift + S', desc: 'Chụp ảnh màn hình & Chú thích nhanh' },
-  { keys: 'Alt + Shift + N', desc: 'Mở tab Ẩn danh riêng tư' },
-  { keys: 'Alt + L', desc: 'Khóa nhanh trình duyệt bằng mã PIN' },
+  { keys: 'Shift + Click', desc: 'Xem trước nhanh liên kết (Little Preview) không rời trang' },
+  { keys: 'Alt + V / Alt + B / Alt + M', desc: 'Kho Clipboard / Phím ẩn Boss Key / Chế độ Demo' },
+  { keys: 'Alt + Shift + N / Alt + L', desc: 'Mở tab Ẩn danh / Khóa nhanh bằng mã PIN' },
 ];
 
 const WALLPAPER_OPTIONS: Array<{ id: WallpaperId; label: string }> = [
@@ -213,6 +220,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
   searchEngine,
   startupBehavior,
   startupUrls = [],
+  bookmarks = [],
   onUpdateSettings,
   onSetMiniAppRailVisible,
   onSetSearchEngine,
@@ -258,6 +266,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
   const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
   const [newStartupUrl, setNewStartupUrl] = useState('');
   const [launchAtLogin, setLaunchAtLogin] = useState(false);
+  const [isDefaultBrowser, setIsDefaultBrowser] = useState(false);
 
   useEffect(() => {
     if (desktop?.getLaunchAtLogin) {
@@ -268,7 +277,29 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
         })
         .catch(() => {});
     }
+    if (desktop?.checkDefaultBrowser) {
+      desktop
+        .checkDefaultBrowser()
+        .then((res) => {
+          if (res.ok) setIsDefaultBrowser(Boolean(res.isDefault));
+        })
+        .catch(() => {});
+    }
   }, [desktop]);
+
+  const handleSetDefaultBrowser = async () => {
+    if (desktop?.setDefaultBrowser) {
+      const res = await desktop.setDefaultBrowser();
+      setIsDefaultBrowser(Boolean(res.isDefault));
+      setStatusNotice(
+        res.isDefault
+          ? 'iMix Browser đã là trình duyệt mặc định của máy tính!'
+          : 'Đã mở cài đặt Ứng dụng mặc định của hệ thống — hãy chọn iMix Browser cho HTTP/HTTPS.'
+      );
+    } else {
+      setStatusNotice('Tính năng đặt làm trình duyệt mặc định hoạt động trên bản cài đặt iMix Desktop (.exe / .dmg).');
+    }
+  };
 
   const handleToggleLaunchAtLogin = async () => {
     const next = !launchAtLogin;
@@ -1124,25 +1155,64 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                   </div>
                 </section>
 
-                {/* Chrome-style Quick Import Bookmarks & Reset Settings Card */}
+                {/* Default Browser OS Registration Card */}
+                <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium">Trình duyệt mặc định</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {isDefaultBrowser
+                        ? 'iMix Browser đang là trình duyệt mặc định — mọi liên kết từ Zalo, Email sẽ mở thẳng trong iMix.'
+                        : 'Đặt iMix Browser làm trình duyệt mặc định trên Windows / macOS để mở nhanh mọi đường link.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleSetDefaultBrowser()}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                      isDefaultBrowser
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                        : `${accent.bgSolid} ${accent.bgSolidHover} text-white`
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    {isDefaultBrowser ? 'Đã là mặc định' : 'Đặt làm mặc định'}
+                  </button>
+                </section>
+
+                {/* Chrome-style Quick Import/Export Bookmarks & Reset Settings Card */}
                 <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-medium">Nhập dấu trang từ Chrome / Edge / Firefox</p>
+                      <p className="text-sm font-medium">Nhập / Xuất dấu trang (Chrome, Edge, Cốc Cốc, Firefox)</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         Chọn tệp dấu trang `.html` xuất từ trình duyệt cũ để mang toàn bộ lối tắt sang iMix trong 1 giây.
                       </p>
                     </div>
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90">
-                      <Upload className="w-3.5 h-3.5" />
-                      Nhập tệp dấu trang
-                      <input
-                        type="file"
-                        accept=".html,.htm,.json"
-                        onChange={(e) => void handleImportBookmarksFile(e)}
-                        className="hidden"
-                      />
-                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90">
+                        <Upload className="w-3.5 h-3.5" />
+                        Nhập tệp dấu trang
+                        <input
+                          type="file"
+                          accept=".html,.htm,.json"
+                          onChange={(e) => void handleImportBookmarksFile(e)}
+                          className="hidden"
+                        />
+                      </label>
+                      {bookmarks.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            exportBookmarksToHtml(bookmarks);
+                            notify('Đã xuất toàn bộ dấu trang thành tệp HTML chuẩn Chrome/Edge!');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Xuất HTML
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {onResetSettings && (

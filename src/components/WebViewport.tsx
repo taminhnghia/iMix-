@@ -47,6 +47,12 @@ import { ProtectedAppHub } from './ProtectedAppHub';
 import { YouTubeViewport } from './YouTubeViewport';
 import { isElectronDesktop } from '../lib/desktopBridge';
 import { smartConvertSelection } from '../lib/powerTools';
+import {
+  detectIsVietnamese,
+  type FlashcardItem,
+  type FlashcardRating,
+  type FlashcardStreak,
+} from '../lib/flashcards';
 
 interface WebViewportProps {
   tab: BrowserTab;
@@ -62,6 +68,12 @@ interface WebViewportProps {
   totalAdsBlocked: number;
   sleepingTabCount: number;
   highlights: WebHighlight[];
+  flashcards?: FlashcardItem[];
+  flashcardStreak?: FlashcardStreak;
+  onRateFlashcard?: (id: string, rating: FlashcardRating) => void;
+  onOpenFlashcards?: () => void;
+  onOpenMorningBriefing?: () => void;
+  onMouseGesture?: (code: string) => void;
   onAddHighlight: (url: string, text: string, color: HighlightColor) => void;
   onDeleteHighlight: (id: string) => void;
   onSaveSelectionToNote: (title: string, content: string, sourceUrl: string) => void;
@@ -81,6 +93,7 @@ interface WebViewportProps {
   activePartition?: string;
   renderSettingsView?: () => React.ReactNode;
   onLittlePreview?: (url: string) => void;
+  onTextSelected?: (payload: { text: string; x: number; y: number }) => void;
   onOpenQr?: (value: string, title?: string) => void;
   onPinToDropShelf?: (text: string, sourceUrl?: string) => void;
   onFormDraft?: (draft: { url: string; pageTitle: string; fieldLabel: string; text: string }) => void;
@@ -88,6 +101,7 @@ interface WebViewportProps {
   syncScrollEnabled?: boolean;
   onScrollRatio?: (ratio: number) => void;
   externalScrollRatio?: { ratio: number; seq: number } | null;
+  effectiveAdBlockLevel?: BrowserSettings['adBlockLevel'];
   onSyncDesktopTab?: (
     tabId: string,
     patch: {
@@ -95,6 +109,7 @@ interface WebViewportProps {
       title?: string;
       faviconUrl?: string;
       isLoading?: boolean;
+      isAudible?: boolean;
     }
   ) => void;
 }
@@ -131,20 +146,22 @@ function renderHighlightedText(
   text: string,
   query: string,
   savedHighlights: WebHighlight[] = [],
-  bionic = false
+  bionic = false,
+  savedFlashcards: FlashcardItem[] = []
 ): React.ReactNode {
   const q = query.trim();
-  const activeSnippets = savedHighlights
-    .map((h) => h.text.trim())
-    .filter((t) => t.length >= 3 && text.toLowerCase().includes(t.toLowerCase()));
+  const patterns: Array<{
+    text: string;
+    className: string;
+    title?: string;
+    isVocab?: boolean;
+  }> = [];
 
-  if (!q && activeSnippets.length === 0) {
-    return bionic ? renderBionicSegment(text, 'bio') : text;
-  }
-
-  const patterns: Array<{ text: string; className: string }> = [];
   if (q) {
-    patterns.push({ text: q, className: 'bg-amber-300 text-slate-950 px-0.5 rounded-xs ring-1 ring-amber-500' });
+    patterns.push({
+      text: q,
+      className: 'bg-amber-300 text-slate-950 px-0.5 rounded-xs ring-1 ring-amber-500',
+    });
   }
   for (const h of savedHighlights) {
     const t = h.text.trim();
@@ -152,11 +169,23 @@ function renderHighlightedText(
       patterns.push({ text: t, className: HIGHLIGHT_CLASSES[h.color] });
     }
   }
+  for (const fc of savedFlashcards) {
+    const w = fc.frontEn.trim();
+    if (w.length >= 3 && text.toLowerCase().includes(w.toLowerCase())) {
+      patterns.push({
+        text: w,
+        className:
+          'underline decoration-dotted decoration-emerald-500 decoration-2 underline-offset-4 bg-emerald-500/10 rounded-xs px-0.5 cursor-help',
+        title: `${fc.frontEn}${fc.phonetic ? ` ${fc.phonetic}` : ''}: ${fc.backVi} (Bấm để nghe phát âm)`,
+        isVocab: true,
+      });
+    }
+  }
+
   if (patterns.length === 0) {
     return bionic ? renderBionicSegment(text, 'bio') : text;
   }
 
-  // Sort longer matches first so overlapping highlights don't break
   patterns.sort((a, b) => b.text.length - a.text.length);
   const regex = new RegExp(
     `(${patterns.map((p) => p.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`,
@@ -166,6 +195,26 @@ function renderHighlightedText(
   return parts.map((part, i) => {
     const matched = patterns.find((p) => p.text.toLowerCase() === part.toLowerCase());
     if (matched) {
+      if (matched.isVocab) {
+        return (
+          <span
+            key={i}
+            title={matched.title}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(part);
+                u.lang = 'en-US';
+                window.speechSynthesis.speak(u);
+              }
+            }}
+            className={matched.className}
+          >
+            {part}
+          </span>
+        );
+      }
       return (
         <mark key={i} className={matched.className}>
           {part}
@@ -190,6 +239,12 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   totalAdsBlocked,
   sleepingTabCount,
   highlights,
+  flashcards = [],
+  flashcardStreak,
+  onRateFlashcard,
+  onOpenFlashcards,
+  onOpenMorningBriefing,
+  onMouseGesture,
   onAddHighlight,
   onDeleteHighlight,
   onSaveSelectionToNote,
@@ -209,6 +264,7 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   activePartition,
   renderSettingsView,
   onLittlePreview,
+  onTextSelected,
   onOpenQr,
   onPinToDropShelf,
   onFormDraft,
@@ -216,11 +272,15 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   syncScrollEnabled = false,
   onScrollRatio,
   externalScrollRatio,
+  effectiveAdBlockLevel,
   onSyncDesktopTab,
 }) => {
   const accent = ACCENT_THEMES[settings.accentColor];
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>('light');
   const [bionicReading, setBionicReading] = useState(false);
+  const [bilingualMode, setBilingualMode] = useState(false);
+  const [bilingualLoading, setBilingualLoading] = useState(false);
+  const [bilingualMap, setBilingualMap] = useState<Record<number, string>>({});
   const [findQuery, setFindQuery] = useState('');
   const [findStats, setFindStats] = useState<{ active: number; total: number }>({
     active: 0,
@@ -276,8 +336,59 @@ export const WebViewport: React.FC<WebViewportProps> = ({
     setSelectedText('');
     setSelectionRect(null);
     setTranslatedText(null);
+    setBilingualMode(false);
+    setBilingualMap({});
     return () => stopSpeaking();
   }, [tab.id, tab.url, stopSpeaking]);
+
+  // Bilingual Reading (Immersive Translate style: translates paragraphs below each original block)
+  const toggleBilingualReading = useCallback(async () => {
+    if (bilingualMode) {
+      setBilingualMode(false);
+      return;
+    }
+    setBilingualMode(true);
+    const blocks = tab.pageContent?.readerBlocks || [];
+    if (blocks.length === 0 || Object.keys(bilingualMap).length > 0) return;
+
+    setBilingualLoading(true);
+    try {
+      const sampleText = `${tab.pageContent?.title || ''} ${blocks.slice(0, 3).map((b) => b.text || '').join(' ')}`;
+      const targetLang = detectIsVietnamese(sampleText) ? 'en' : 'vi';
+      const candidates = blocks
+        .map((block, index) => ({ index, text: (block.text || '').trim() }))
+        .filter((item) => item.text.length >= 16)
+        .slice(0, 18);
+
+      const BATCH = 3;
+      for (let i = 0; i < candidates.length; i += BATCH) {
+        const chunk = candidates.slice(i, i + BATCH);
+        const results = await Promise.all(
+          chunk.map(async (item) => {
+            try {
+              const resp = await fetch(
+                `/api/translate?text=${encodeURIComponent(item.text.slice(0, 560))}&to=${targetLang}`
+              );
+              if (!resp.ok) return null;
+              const json = (await resp.json()) as { translated?: string };
+              return json.translated ? { index: item.index, text: json.translated } : null;
+            } catch {
+              return null;
+            }
+          })
+        );
+        setBilingualMap((prev) => {
+          const next = { ...prev };
+          for (const r of results) {
+            if (r) next[r.index] = r.text;
+          }
+          return next;
+        });
+      }
+    } finally {
+      setBilingualLoading(false);
+    }
+  }, [bilingualMode, bilingualMap, tab.pageContent]);
 
   // Listen for safe link-click, hover prefetch & find-result messages from Clean Web sandboxed iframe
   useEffect(() => {
@@ -448,6 +559,11 @@ export const WebViewport: React.FC<WebViewportProps> = ({
         currentDeviceId={currentDeviceId}
         totalAdsBlocked={totalAdsBlocked}
         sleepingTabCount={sleepingTabCount}
+        flashcards={flashcards}
+        flashcardStreak={flashcardStreak}
+        onRateFlashcard={onRateFlashcard}
+        onOpenFlashcards={onOpenFlashcards}
+        onOpenMorningBriefing={onOpenMorningBriefing}
         onNavigate={(input, preferReader) => onNavigate(tab.id, input, preferReader)}
         onPrefetch={onPrefetch}
         onAddBookmark={onAddBookmark}
@@ -483,16 +599,20 @@ export const WebViewport: React.FC<WebViewportProps> = ({
         isPrimary={isPrimary}
         zoomPercent={zoomPercent}
         darkWeb={darkWeb}
-        adBlockLevel={settings.adBlockLevel}
+        isMuted={Boolean(tab.isMuted)}
+        adBlockLevel={effectiveAdBlockLevel || settings.adBlockLevel}
+        flashcardWords={flashcards.map((c) => ({ en: c.frontEn, vi: c.backVi }))}
         findOpen={findOpen}
         onCloseFind={onCloseFind}
         onSyncMeta={onSyncDesktopTab}
         onLittlePreview={onLittlePreview}
+        onTextSelected={onTextSelected}
         onFormDraft={onFormDraft}
         onPageDigest={onPageDigest}
         syncScrollEnabled={syncScrollEnabled}
         onScrollRatio={onScrollRatio}
         externalScrollRatio={externalScrollRatio}
+        onMouseGesture={onMouseGesture}
       />
     );
   }
@@ -1053,6 +1173,20 @@ export const WebViewport: React.FC<WebViewportProps> = ({
                   <Printer className="w-3.5 h-3.5" />
                   PDF
                 </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigate(
+                      tab.id,
+                      `https://translate.google.com/translate?sl=auto&tl=vi&u=${encodeURIComponent(page.finalUrl)}`
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 transition-colors"
+                  title="Dịch toàn bộ trang web này sang Tiếng Việt"
+                >
+                  <Languages className="w-3.5 h-3.5" />
+                  Dịch trang
+                </button>
               </div>
 
               {/* Built-in Audio Reader (Text-to-Speech) */}
@@ -1101,6 +1235,19 @@ export const WebViewport: React.FC<WebViewportProps> = ({
                   >
                     <Sparkles className="w-3 h-3" />
                     Bionic
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void toggleBilingualReading()}
+                    title="Đọc song ngữ: chèn bản dịch Anh ⇄ Việt ngay dưới từng đoạn gốc"
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                      bilingualMode
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                    }`}
+                  >
+                    <Languages className="w-3 h-3" />
+                    {bilingualLoading ? 'Đang dịch...' : 'Song ngữ'}
                   </button>
                 </div>
               )}
@@ -1211,28 +1358,41 @@ export const WebViewport: React.FC<WebViewportProps> = ({
             </div>
           ) : (
             page.readerBlocks.map((block, index) => {
+              const bilingualText = bilingualMode ? bilingualMap[index] : undefined;
+              const bilingualSubline = bilingualText ? (
+                <p className="mt-1.5 text-[0.88em] leading-relaxed text-emerald-700 dark:text-emerald-300/90 bg-emerald-500/8 rounded-xl px-3 py-2">
+                  {bilingualText}
+                </p>
+              ) : null;
+
               if (block.type === 'h1' || block.type === 'h2') {
                 return (
-                  <h2 key={index} className="font-display text-xl font-semibold pt-4">
-                    {renderHighlightedText(block.text || '', findQuery, pageHighlights)}
-                  </h2>
+                  <div key={index} className="pt-4">
+                    <h2 className="font-display text-xl font-semibold">
+                      {renderHighlightedText(block.text || '', findQuery, pageHighlights, false, flashcards)}
+                    </h2>
+                    {bilingualSubline}
+                  </div>
                 );
               }
               if (block.type === 'h3') {
                 return (
-                  <h3 key={index} className="font-display text-lg font-semibold pt-2">
-                    {renderHighlightedText(block.text || '', findQuery, pageHighlights)}
-                  </h3>
+                  <div key={index} className="pt-2">
+                    <h3 className="font-display text-lg font-semibold">
+                      {renderHighlightedText(block.text || '', findQuery, pageHighlights, false, flashcards)}
+                    </h3>
+                    {bilingualSubline}
+                  </div>
                 );
               }
               if (block.type === 'blockquote') {
                 return (
-                  <blockquote
-                    key={index}
-                    className="p-4 rounded-xl bg-current/5 border border-current/10 italic"
-                  >
-                    {renderHighlightedText(block.text || '', findQuery, pageHighlights, bionicReading)}
-                  </blockquote>
+                  <div key={index}>
+                    <blockquote className="p-4 rounded-xl bg-current/5 border border-current/10 italic">
+                      {renderHighlightedText(block.text || '', findQuery, pageHighlights, bionicReading, flashcards)}
+                    </blockquote>
+                    {bilingualSubline}
+                  </div>
                 );
               }
               if (block.type === 'ul' && block.items) {
@@ -1240,7 +1400,7 @@ export const WebViewport: React.FC<WebViewportProps> = ({
                   <ul key={index} className="list-disc pl-6 space-y-1.5">
                     {block.items.map((li, i) => (
                       <li key={i}>
-                        {renderHighlightedText(li, findQuery, pageHighlights, bionicReading)}
+                        {renderHighlightedText(li, findQuery, pageHighlights, bionicReading, flashcards)}
                       </li>
                     ))}
                   </ul>
@@ -1268,9 +1428,12 @@ export const WebViewport: React.FC<WebViewportProps> = ({
                 );
               }
               return (
-                <p key={index}>
-                  {renderHighlightedText(block.text || '', findQuery, pageHighlights, bionicReading)}
-                </p>
+                <div key={index}>
+                  <p>
+                    {renderHighlightedText(block.text || '', findQuery, pageHighlights, bionicReading, flashcards)}
+                  </p>
+                  {bilingualSubline}
+                </div>
               );
             })
           )}

@@ -12,7 +12,9 @@ interface ElectronWebViewProps {
   isPrimary: boolean;
   zoomPercent: number;
   darkWeb: boolean;
+  isMuted?: boolean;
   adBlockLevel?: AdBlockLevel;
+  flashcardWords?: Array<{ en: string; vi: string }>;
   findOpen: boolean;
   onCloseFind: () => void;
   onSyncMeta?: (
@@ -24,14 +26,17 @@ interface ElectronWebViewProps {
       isLoading?: boolean;
       canGoBack?: boolean;
       canGoForward?: boolean;
+      isAudible?: boolean;
     }
   ) => void;
   onLittlePreview?: (url: string) => void;
+  onTextSelected?: (payload: { text: string; x: number; y: number }) => void;
   onFormDraft?: (draft: { url: string; pageTitle: string; fieldLabel: string; text: string }) => void;
   onPageDigest?: (tabId: string, digest: string) => void;
   syncScrollEnabled?: boolean;
   onScrollRatio?: (ratio: number) => void;
   externalScrollRatio?: { ratio: number; seq: number } | null;
+  onMouseGesture?: (code: string) => void;
 }
 
 const DARK_WEB_CSS = `
@@ -123,7 +128,29 @@ const AD_COSMETIC_CSS = `
   iframe[src*="ants.vn"],
   iframe[src*="taboola"],
   iframe[src*="outbrain"],
-  iframe[src*="mgid"] {
+  iframe[src*="mgid"],
+  #onetrust-banner-sdk,
+  #onetrust-consent-sdk,
+  .onetrust-pc-dark-filter,
+  #CybotCookiebotDialog,
+  #CybotCookiebotDialogBodyUnderlay,
+  .qc-cmp2-container,
+  .fc-consent-root,
+  .fc-dialog-overlay,
+  #didomi-host,
+  .cc-window,
+  .cc-banner,
+  [id*="cookie-banner" i],
+  [id*="cookie-consent" i],
+  [id*="cookie-notice" i],
+  [class*="cookie-banner" i],
+  [class*="cookie-consent" i],
+  [class*="cookie-notice" i],
+  [class*="gdpr-banner" i],
+  [class*="onesignal-slidedown" i],
+  #onesignal-slidedown-container,
+  .webpush-prompt,
+  .push-notification-prompt {
     display: none !important;
     height: 0 !important;
     min-height: 0 !important;
@@ -220,6 +247,14 @@ const AD_COLLAPSE_SCRIPT = `
         if (!hasRealContent(box)) {
           collapseEl(box);
         }
+      }
+
+      // Restore scrolling if a hidden cookie consent modal locked overflow on html/body
+      if (
+        document.querySelector('#onetrust-consent-sdk, #CybotCookiebotDialog, .qc-cmp2-container, .fc-consent-root, #didomi-host')
+      ) {
+        if (document.documentElement) document.documentElement.style.setProperty('overflow', 'auto', 'important');
+        if (document.body) document.body.style.setProperty('overflow', 'auto', 'important');
       }
     } catch (e) {}
   }
@@ -318,16 +353,20 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
   isPrimary,
   zoomPercent,
   darkWeb,
+  isMuted = false,
   adBlockLevel = 'standard',
+  flashcardWords = [],
   findOpen,
   onCloseFind,
   onSyncMeta,
   onLittlePreview,
+  onTextSelected,
   onFormDraft,
   onPageDigest,
   syncScrollEnabled = false,
   onScrollRatio,
   externalScrollRatio,
+  onMouseGesture,
 }) => {
   const webviewRef = useRef<ElectronWebViewElement | null>(null);
   const darkCssKeyRef = useRef<string | null>(null);
@@ -336,12 +375,15 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
   const lastLoadedUrlRef = useRef<string>(url);
   const onSyncMetaRef = useRef(onSyncMeta);
   const onLittlePreviewRef = useRef(onLittlePreview);
+  const onTextSelectedRef = useRef(onTextSelected);
   const onFormDraftRef = useRef(onFormDraft);
   const onPageDigestRef = useRef(onPageDigest);
   const onScrollRatioRef = useRef(onScrollRatio);
+  const onMouseGestureRef = useRef(onMouseGesture);
   const syncScrollEnabledRef = useRef(syncScrollEnabled);
   const zoomPercentRef = useRef(zoomPercent);
   const adBlockLevelRef = useRef(adBlockLevel);
+  const flashcardWordsRef = useRef(flashcardWords);
   const findInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isReady, setIsReady] = useState(false);
@@ -353,12 +395,15 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
 
   onSyncMetaRef.current = onSyncMeta;
   onLittlePreviewRef.current = onLittlePreview;
+  onTextSelectedRef.current = onTextSelected;
   onFormDraftRef.current = onFormDraft;
   onPageDigestRef.current = onPageDigest;
   onScrollRatioRef.current = onScrollRatio;
+  onMouseGestureRef.current = onMouseGesture;
   syncScrollEnabledRef.current = syncScrollEnabled;
   zoomPercentRef.current = zoomPercent;
   adBlockLevelRef.current = adBlockLevel;
+  flashcardWordsRef.current = flashcardWords;
 
   // Apply external Sync-Scroll ratio to Chromium <webview> with loop prevention
   useEffect(() => {
@@ -470,6 +515,55 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
                 }, 900);
               }, true);
             }
+            if (!window.__imixTextSelectBound) {
+              window.__imixTextSelectBound = true;
+              document.addEventListener('mouseup', function(ev) {
+                setTimeout(function() {
+                  var sel = window.getSelection ? String(window.getSelection()).trim() : '';
+                  if (sel.length >= 2 && sel.length <= 360) {
+                    console.log('__IMIX_TEXT_SELECTION__:' + JSON.stringify({
+                      text: sel,
+                      x: ev.clientX || 200,
+                      y: ev.clientY || 140
+                    }));
+                  }
+                }, 20);
+              }, true);
+            }
+            if (!window.__imixGestureBound) {
+              window.__imixGestureBound = true;
+              var gActive = false, gMoved = false, gAx = 0, gAy = 0, gCode = '', gSuppressUntil = 0;
+              document.addEventListener('mousedown', function(ev) {
+                if (ev.button !== 2) return;
+                gActive = true; gMoved = false; gAx = ev.clientX; gAy = ev.clientY; gCode = '';
+              }, true);
+              document.addEventListener('mousemove', function(ev) {
+                if (!gActive) return;
+                var dx = ev.clientX - gAx, dy = ev.clientY - gAy;
+                if (!gMoved && Math.hypot(dx, dy) >= 26) gMoved = true;
+                if (!gMoved) return;
+                if (Math.hypot(dx, dy) >= 32) {
+                  var d = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'L' : 'R') : (dy < 0 ? 'U' : 'D');
+                  gAx = ev.clientX; gAy = ev.clientY;
+                  if (gCode.slice(-1) !== d && gCode.length < 3) gCode += d;
+                }
+              }, true);
+              document.addEventListener('mouseup', function() {
+                if (!gActive) return;
+                gActive = false;
+                if (gMoved && gCode) {
+                  gSuppressUntil = Date.now() + 260;
+                  console.log('__IMIX_GESTURE__:' + gCode);
+                }
+                gMoved = false; gCode = '';
+              }, true);
+              document.addEventListener('contextmenu', function(ev) {
+                if (Date.now() < gSuppressUntil) {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                }
+              }, true);
+            }
           })();`,
           false
         ).catch(() => {});
@@ -488,6 +582,57 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
     const handleStopLoading = () => {
       setIsWebLoading(false);
       applyCosmeticFilter();
+      // Gently underline saved English Flashcard vocabulary on live English pages with instant hover meanings
+      try {
+        const words = flashcardWordsRef.current
+          .filter((w) => w.en && /^[a-zA-Z\s-]{3,28}$/.test(w.en.trim()))
+          .slice(0, 40);
+        if (words.length > 0) {
+          const vocabJson = JSON.stringify(words);
+          wv.executeJavaScript(
+            `(function(list){
+              if (window.__imixVocabMarked || !document.body) return;
+              var sample = (document.body.innerText || '').slice(0, 800);
+              if (/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(sample)) return;
+              window.__imixVocabMarked = true;
+              var map = {};
+              list.forEach(function(item){ map[item.en.trim().toLowerCase()] = item.vi; });
+              var keys = Object.keys(map).sort(function(a,b){ return b.length - a.length; });
+              if (!keys.length) return;
+              var re = new RegExp('\\\\b(' + keys.map(function(k){ return k.replace(/[.*+?^$()|[\\]\\\\]/g, '\\\\$&'); }).join('|') + ')\\\\b', 'gi');
+              var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              var nodes = [];
+              var n;
+              while ((n = walker.nextNode()) && nodes.length < 220) {
+                var p = n.parentElement;
+                if (!p || /^(SCRIPT|STYLE|TEXTAREA|INPUT|CODE|PRE|A|BUTTON)$/i.test(p.tagName)) continue;
+                if (n.nodeValue && re.test(n.nodeValue)) nodes.push(n);
+                re.lastIndex = 0;
+              }
+              nodes.slice(0, 40).forEach(function(txtNode){
+                var text = txtNode.nodeValue || '';
+                var frag = document.createDocumentFragment();
+                var last = 0;
+                text.replace(re, function(match, _g, offset){
+                  if (offset > last) frag.appendChild(document.createTextNode(text.slice(last, offset)));
+                  var span = document.createElement('span');
+                  span.textContent = match;
+                  span.title = 'iMix Flashcard · ' + match + ': ' + (map[match.toLowerCase()] || '');
+                  span.style.cssText = 'text-decoration:underline dotted #10b981;text-underline-offset:3px;background:rgba(16,185,129,0.1);border-radius:3px;cursor:help;';
+                  frag.appendChild(span);
+                  last = offset + match.length;
+                  return match;
+                });
+                if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+                if (txtNode.parentNode) txtNode.parentNode.replaceChild(frag, txtNode);
+              });
+            })(${vocabJson});`,
+            false
+          ).catch(() => {});
+        }
+      } catch {
+        // ignore vocab highlight errors
+      }
       try {
         const current = wv.getURL();
         if (current) lastLoadedUrlRef.current = current;
@@ -603,7 +748,36 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
         if (Number.isFinite(ratio)) {
           onScrollRatioRef.current?.(Math.min(1, Math.max(0, ratio)));
         }
+      } else if (msg.startsWith('__IMIX_TEXT_SELECTION__:')) {
+        try {
+          const parsed = JSON.parse(msg.slice('__IMIX_TEXT_SELECTION__:'.length)) as {
+            text?: string;
+            x?: number;
+            y?: number;
+          };
+          if (parsed.text) {
+            const rect = wv.getBoundingClientRect();
+            onTextSelectedRef.current?.({
+              text: parsed.text,
+              x: Math.round(rect.left + (parsed.x || 200)),
+              y: Math.round(rect.top + (parsed.y || 140)),
+            });
+          }
+        } catch {
+          // ignore malformed selection payload
+        }
+      } else if (msg.startsWith('__IMIX_GESTURE__:')) {
+        const code = msg.slice('__IMIX_GESTURE__:'.length).trim();
+        if (code) onMouseGestureRef.current?.(code);
       }
+    };
+
+    const handleMediaStart = () => {
+      onSyncMetaRef.current?.(tabId, { isAudible: true });
+    };
+
+    const handleMediaStop = () => {
+      onSyncMetaRef.current?.(tabId, { isAudible: false });
     };
 
     wv.addEventListener('dom-ready', handleDomReady);
@@ -616,6 +790,8 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
     wv.addEventListener('page-favicon-updated', handleFavicon);
     wv.addEventListener('found-in-page', handleFoundInPage);
     wv.addEventListener('console-message', handleConsoleMessage);
+    wv.addEventListener('media-started-playing', handleMediaStart);
+    wv.addEventListener('media-stopped-playing', handleMediaStop);
 
     return () => {
       wv.removeEventListener('dom-ready', handleDomReady);
@@ -628,6 +804,8 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
       wv.removeEventListener('page-favicon-updated', handleFavicon);
       wv.removeEventListener('found-in-page', handleFoundInPage);
       wv.removeEventListener('console-message', handleConsoleMessage);
+      wv.removeEventListener('media-started-playing', handleMediaStart);
+      wv.removeEventListener('media-stopped-playing', handleMediaStop);
     };
   }, [tabId]);
 
@@ -692,6 +870,134 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
           else wv.executeJavaScript('window.print();', true).catch(() => {});
         } else if (detail.command === 'devtools') {
           if (typeof wv.openDevTools === 'function') wv.openDevTools();
+        } else if (detail.command === 'mute') {
+          if (typeof wv.setAudioMuted === 'function') wv.setAudioMuted(true);
+        } else if (detail.command === 'unmute') {
+          if (typeof wv.setAudioMuted === 'function') wv.setAudioMuted(false);
+        } else if (detail.command === 'bilingual') {
+          const apiBase = JSON.stringify(window.location.origin);
+          wv.executeJavaScript(
+            `(async function(origin){
+              var existing = document.querySelectorAll('.imix-bilingual-line');
+              if (existing.length > 0) {
+                existing.forEach(function(el){ el.remove(); });
+                return;
+              }
+              var els = Array.from(document.querySelectorAll('article p, main p, p, h1, h2, h3'))
+                .filter(function(el){
+                  var t = (el.innerText || '').trim();
+                  return t.length >= 20 && t.length <= 650 && !el.closest('nav,footer,header,script,style');
+                })
+                .slice(0, 18);
+              var sample = els.slice(0, 3).map(function(e){ return e.innerText; }).join(' ');
+              var isVi = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(sample);
+              var target = isVi ? 'en' : 'vi';
+              for (var i = 0; i < els.length; i++) {
+                var el = els[i];
+                var txt = (el.innerText || '').trim().slice(0, 520);
+                try {
+                  var resp = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + target + '&dt=t&q=' + encodeURIComponent(txt));
+                  if (!resp.ok) continue;
+                  var data = await resp.json();
+                  var tr = Array.isArray(data && data[0]) ? data[0].map(function(s){ return s && s[0] ? s[0] : ''; }).join('').trim() : '';
+                  if (!tr) continue;
+                  var div = document.createElement('div');
+                  div.className = 'imix-bilingual-line';
+                  div.textContent = tr;
+                  div.style.cssText = 'margin:6px 0 10px 0;padding:6px 10px;border-radius:8px;background:rgba(16,185,129,0.1);color:#047857;font-size:0.92em;line-height:1.55;font-weight:400;';
+                  el.insertAdjacentElement('afterend', div);
+                } catch (e) {}
+              }
+            })(${apiBase});`,
+            true
+          ).catch(() => {});
+        } else if (detail.command === 'mediaControl' && detail.payload) {
+          wv.executeJavaScript(
+            `(function(cfg){
+              var mediaEls = Array.from(document.querySelectorAll('video, audio'));
+              mediaEls.forEach(function(m){
+                if (typeof cfg.speed === 'number' && cfg.speed >= 0.5 && cfg.speed <= 3) {
+                  try { m.playbackRate = cfg.speed; } catch (e) {}
+                }
+                if (typeof cfg.gain === 'number' && cfg.gain >= 1 && cfg.gain <= 3) {
+                  try {
+                    var AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) {
+                      if (!m.__imixGainNode) {
+                        var ctx = window.__imixMediaCtx || (window.__imixMediaCtx = new AC());
+                        var src = ctx.createMediaElementSource(m);
+                        var gn = ctx.createGain();
+                        src.connect(gn);
+                        gn.connect(ctx.destination);
+                        m.__imixGainNode = gn;
+                      }
+                      if (window.__imixMediaCtx && window.__imixMediaCtx.state === 'suspended') {
+                        window.__imixMediaCtx.resume().catch(function(){});
+                      }
+                      m.__imixGainNode.gain.value = cfg.gain;
+                    }
+                  } catch (e) {}
+                }
+              });
+              if (cfg.pip) {
+                var vid = document.querySelector('video');
+                if (vid && document.pictureInPictureEnabled && vid.requestPictureInPicture) {
+                  vid.requestPictureInPicture().catch(function(){});
+                }
+              }
+            })(${detail.payload});`,
+            true
+          ).catch(() => {});
+        } else if (detail.command === 'autofill' && detail.payload) {
+          wv.executeJavaScript(
+            `(function(profile){
+              var SENSITIVE = /pass|pwd|otp|cvv|cvc|pin|secret|token|captcha/i;
+              var inputs = Array.from(document.querySelectorAll('input, textarea'));
+              var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+              var taSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value');
+              var filled = 0;
+              inputs.forEach(function(el){
+                if (el.disabled || el.readOnly) return;
+                var type = (el.type || 'text').toLowerCase();
+                if (/^(hidden|password|submit|button|checkbox|radio|file|image|reset)$/.test(type)) return;
+                var rect = el.getBoundingClientRect();
+                if (rect.width < 10 || rect.height < 10) return;
+                var lbl = '';
+                if (el.id) {
+                  var lEl = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
+                  if (lEl) lbl = lEl.innerText || '';
+                }
+                var hint = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.autocomplete || '') + ' ' + lbl).toLowerCase();
+                if (SENSITIVE.test(hint)) return;
+                var val = '';
+                if (/mail|e-mail/.test(hint) || type === 'email') val = profile.email || '';
+                else if (/phone|tel|mobile|sdt|điện thoại|dien thoai/.test(hint) || type === 'tel') val = profile.phone || '';
+                else if (/tax|mst|mã số thuế|ma so thue|cccd|cmnd/.test(hint)) val = profile.taxId || '';
+                else if (/company|công ty|cong ty|doanh nghiệp|don vi|đơn vị|org/.test(hint)) val = profile.companyName || '';
+                else if (/address|địa chỉ|dia chi|street/.test(hint)) val = profile.address || '';
+                else if (/bank.*acc|account.*num|stk|số tài khoản|so tai khoan/.test(hint)) val = profile.bankAccount || '';
+                else if (/bank|ngân hàng|ngan hang/.test(hint)) val = profile.bankName || '';
+                else if (/website|url|domain/.test(hint)) val = profile.website || '';
+                else if (/name|họ tên|ho ten|fullname|full_name|người liên hệ/.test(hint)) val = profile.fullName || profile.companyName || '';
+                if (!val) return;
+                if (el.tagName === 'TEXTAREA' && taSetter && taSetter.set) taSetter.set.call(el, val);
+                else if (setter && setter.set) setter.set.call(el, val);
+                else el.value = val;
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+                filled++;
+              });
+              return filled;
+            })(${detail.payload});`,
+            true
+          ).catch(() => {});
+        } else if (detail.command === 'scrollTop') {
+          wv.executeJavaScript('window.scrollTo({ top: 0, behavior: "smooth" });', true).catch(() => {});
+        } else if (detail.command === 'scrollBottom') {
+          wv.executeJavaScript(
+            'window.scrollTo({ top: Math.max(document.body.scrollHeight, document.documentElement.scrollHeight), behavior: "smooth" });',
+            true
+          ).catch(() => {});
         }
       } catch {
         // ignore if webview not yet attached
@@ -710,6 +1016,16 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
       // ignore
     }
   }, [zoomPercent, isReady]);
+
+  // Live Per-Tab Audio Mute sync
+  useEffect(() => {
+    if (!isReady || !webviewRef.current) return;
+    try {
+      webviewRef.current.setAudioMuted?.(Boolean(isMuted));
+    } catch {
+      // ignore
+    }
+  }, [isMuted, isReady]);
 
   // Live Dark Web CSS toggle
   useEffect(() => {

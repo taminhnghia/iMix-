@@ -1,31 +1,53 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Languages, Loader2, StickyNote, Volume2, X } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Check,
+  Copy,
+  GraduationCap,
+  Languages,
+  Loader2,
+  StickyNote,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { detectIsVietnamese, lookupEnglishDictionary } from '../lib/flashcards';
 
 interface QuickTranslateModalProps {
   sourceText: string | null;
   pageUrl: string;
   onClose: () => void;
   onSaveToNote: (title: string, content: string, sourceUrl: string) => void;
+  onSaveToFlashcard?: (input: {
+    frontEn: string;
+    backVi: string;
+    phonetic?: string;
+    exampleEn?: string;
+    sourceUrl?: string;
+  }) => void;
+  onOpenFlashcards?: () => void;
 }
-
-const VI_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
 
 export const QuickTranslateModal: React.FC<QuickTranslateModalProps> = ({
   sourceText,
   pageUrl,
   onClose,
   onSaveToNote,
+  onSaveToFlashcard,
+  onOpenFlashcards,
 }) => {
-  const [targetLang, setTargetLang] = useState<'vi' | 'en'>('vi');
+  const [targetLang, setTargetLang] = useState<'vi' | 'en'>('en');
   const [translated, setTranslated] = useState('');
+  const [phonetic, setPhonetic] = useState<string | undefined>(undefined);
+  const [exampleEn, setExampleEn] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [savedCard, setSavedCard] = useState(false);
 
   useEffect(() => {
     if (!sourceText) return;
-    const isVi = VI_RE.test(sourceText);
-    const nextTarget: 'vi' | 'en' = isVi ? 'en' : 'vi';
-    setTargetLang(nextTarget);
+    const isVi = detectIsVietnamese(sourceText);
+    setTargetLang(isVi ? 'en' : 'vi');
+    setSavedCard(false);
   }, [sourceText]);
 
   useEffect(() => {
@@ -33,12 +55,22 @@ export const QuickTranslateModal: React.FC<QuickTranslateModalProps> = ({
     let cancelled = false;
     setLoading(true);
     setTranslated('');
+    setPhonetic(undefined);
+    setExampleEn(undefined);
 
     fetch(`/api/translate?text=${encodeURIComponent(sourceText)}&to=${targetLang}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { translated?: string } | null) => {
-        if (!cancelled) {
-          setTranslated(data?.translated || 'Không thể dịch đoạn văn bản này lúc này.');
+      .then(async (data: { translated?: string } | null) => {
+        if (cancelled) return;
+        const result = (data?.translated || '').trim();
+        setTranslated(result || 'Không thể dịch đoạn văn bản này lúc này.');
+        const enTerm = targetLang === 'en' ? result : sourceText;
+        if (enTerm) {
+          const dict = await lookupEnglishDictionary(enTerm);
+          if (!cancelled) {
+            setPhonetic(dict.phonetic);
+            setExampleEn(dict.exampleEn);
+          }
         }
       })
       .catch(() => {
@@ -63,6 +95,20 @@ export const QuickTranslateModal: React.FC<QuickTranslateModalProps> = ({
     window.speechSynthesis.speak(u);
   };
 
+  const handleSaveCard = () => {
+    if (!onSaveToFlashcard || !translated || loading) return;
+    const frontEn = targetLang === 'en' ? translated : sourceText;
+    const backVi = targetLang === 'en' ? sourceText : translated;
+    onSaveToFlashcard({
+      frontEn,
+      backVi,
+      phonetic,
+      exampleEn,
+      sourceUrl: pageUrl,
+    });
+    setSavedCard(true);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
@@ -85,9 +131,10 @@ export const QuickTranslateModal: React.FC<QuickTranslateModalProps> = ({
             <button
               type="button"
               onClick={() => setTargetLang((t) => (t === 'vi' ? 'en' : 'vi'))}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
             >
-              {targetLang === 'vi' ? 'Sang Tiếng Việt' : 'Sang Tiếng Anh'}
+              <ArrowLeftRight className="w-3 h-3" />
+              {targetLang === 'en' ? 'Việt → Anh' : 'Anh → Việt'}
             </button>
             <button
               type="button"
@@ -101,9 +148,19 @@ export const QuickTranslateModal: React.FC<QuickTranslateModalProps> = ({
 
         <div className="p-4 space-y-3">
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 p-3">
-            <p className="text-[11px] uppercase tracking-wider text-slate-400 font-medium mb-1">
-              Văn bản gốc
-            </p>
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-[11px] text-slate-500 font-medium">
+                Văn bản gốc ({targetLang === 'en' ? 'Tiếng Việt' : 'English'})
+              </p>
+              <button
+                type="button"
+                onClick={() => speak(sourceText, targetLang === 'en' ? 'vi' : 'en')}
+                title="Đọc văn bản gốc"
+                className="p-1 rounded-md text-slate-500 hover:text-sky-600 hover:bg-sky-500/10"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
             <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed max-h-28 overflow-y-auto">
               {sourceText}
             </p>
@@ -111,8 +168,9 @@ export const QuickTranslateModal: React.FC<QuickTranslateModalProps> = ({
 
           <div className="rounded-xl bg-sky-50/70 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-500/25 p-3">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-[11px] uppercase tracking-wider text-sky-600 dark:text-sky-400 font-medium">
+              <p className="text-[11px] text-sky-600 dark:text-sky-400 font-medium">
                 Bản dịch ({targetLang === 'vi' ? 'Tiếng Việt' : 'English'})
+                {phonetic ? ` · ${phonetic}` : ''}
               </p>
               {!loading && translated && (
                 <button
@@ -131,43 +189,80 @@ export const QuickTranslateModal: React.FC<QuickTranslateModalProps> = ({
                 Đang dịch tức thì...
               </div>
             ) : (
-              <p className="text-sm text-slate-900 dark:text-white leading-relaxed max-h-40 overflow-y-auto">
-                {translated}
-              </p>
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-slate-900 dark:text-white leading-relaxed max-h-40 overflow-y-auto">
+                  {translated}
+                </p>
+                {exampleEn && (
+                  <p className="text-xs italic text-slate-600 dark:text-slate-400">
+                    Ví dụ: "{exampleEn}"
+                  </p>
+                )}
+              </div>
             )}
           </div>
         </div>
 
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            disabled={loading || !translated}
-            onClick={() => {
-              onSaveToNote(
-                'Bản dịch nhanh',
-                `${sourceText}\n\n→ ${translated}`,
-                pageUrl
-              );
-              onClose();
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
-          >
-            <StickyNote className="w-3.5 h-3.5" />
-            Lưu ghi chú
-          </button>
-          <button
-            type="button"
-            disabled={loading || !translated}
-            onClick={() => {
-              navigator.clipboard?.writeText(translated).catch(() => {});
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-sky-600 hover:bg-sky-700 text-white disabled:opacity-50"
-          >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Đã sao chép' : 'Sao chép bản dịch'}
-          </button>
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          {onSaveToFlashcard ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={loading || !translated || savedCard}
+                onClick={handleSaveCard}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-60 ${
+                  savedCard
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                }`}
+              >
+                {savedCard ? <Check className="w-3.5 h-3.5" /> : <GraduationCap className="w-3.5 h-3.5" />}
+                {savedCard ? 'Đã lưu Flashcard' : 'Lưu học Flashcard'}
+              </button>
+              {savedCard && onOpenFlashcards && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenFlashcards();
+                  }}
+                  className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline px-1"
+                >
+                  Học ngay
+                </button>
+              )}
+            </div>
+          ) : (
+            <div />
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={loading || !translated}
+              onClick={() => {
+                onSaveToNote('Bản dịch nhanh', `${sourceText}\n\n→ ${translated}`, pageUrl);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
+            >
+              <StickyNote className="w-3.5 h-3.5" />
+              Ghi chú
+            </button>
+            <button
+              type="button"
+              disabled={loading || !translated}
+              onClick={() => {
+                navigator.clipboard?.writeText(translated).catch(() => {});
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-sky-600 hover:bg-sky-700 text-white disabled:opacity-50"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Đã chép' : 'Sao chép'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

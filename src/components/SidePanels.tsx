@@ -17,6 +17,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Mail,
   Moon,
   Palette,
   Plus,
@@ -61,10 +62,13 @@ import {
   WALLPAPERS,
 } from '../lib/browserData';
 import { downloadArticleMarkdown, exportArticleToPdf } from '../lib/exportArticle';
+import { exportBookmarksToHtml, parseBookmarksFileContent } from '../lib/bookmarkImport';
 import { getClientCacheStats } from '../lib/pageCache';
 import { StoredPinLock } from '../lib/pinLock';
 import { VaultMeta } from '../hooks/useCloudSync';
-import { MiniToolsPanel } from './MiniToolsPanel';
+import { MiniToolsPanel, type MediaControlPayload } from './MiniToolsPanel';
+import { EmailWriterPanel } from './EmailWriterPanel';
+import type { FocusShieldConfig } from '../lib/focusShield';
 import { PasswordVaultPanel } from './PasswordVaultPanel';
 import { SiteFavicon } from './SiteFavicon';
 
@@ -125,9 +129,15 @@ interface SidePanelsProps {
   onNavigate: (url: string) => void;
   onPrefetch: (url: string) => void;
   onRemoveBookmark: (id: string) => void;
+  onImportBookmarks?: (items: Array<{ title: string; url: string; folder?: string }>) => Promise<number>;
   onClearHistory: () => Promise<void>;
   onSleepBackgroundTabs: () => void;
   onToggleTabSleep: (tabId: string) => void;
+  focusShield?: FocusShieldConfig;
+  onUpdateFocusShield?: (next: FocusShieldConfig) => void;
+  onDispatchMediaControl?: (payload: MediaControlPayload) => void;
+  canInsertIntoPage?: boolean;
+  onInsertTextIntoPage?: (text: string) => void;
 }
 
 const PANEL_TITLES: Record<Exclude<SidePanelMode, null>, { title: string; icon: React.ReactNode }> = {
@@ -136,6 +146,7 @@ const PANEL_TITLES: Record<Exclude<SidePanelMode, null>, { title: string; icon: 
   reading: { title: 'Danh sách Đọc sau', icon: <BookMarked className="w-4 h-4" /> },
   sessions: { title: 'Phiên làm việc (Tab Snapshots)', icon: <FolderArchive className="w-4 h-4" /> },
   tools: { title: 'Tiện ích nhanh (Mini-Tools)', icon: <Wrench className="w-4 h-4" /> },
+  writer: { title: 'Trợ lý Soạn Email Song ngữ', icon: <Mail className="w-4 h-4" /> },
   notes: { title: 'Ghi chú & Trích dẫn nhanh', icon: <StickyNote className="w-4 h-4" /> },
   bookmarks: { title: 'Dấu trang đã lưu', icon: <Bookmark className="w-4 h-4" /> },
   history: { title: 'Lịch sử duyệt web', icon: <Clock className="w-4 h-4" /> },
@@ -191,9 +202,15 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
   onNavigate,
   onPrefetch,
   onRemoveBookmark,
+  onImportBookmarks,
   onClearHistory,
   onSleepBackgroundTabs,
   onToggleTabSleep,
+  focusShield,
+  onUpdateFocusShield,
+  onDispatchMediaControl,
+  canInsertIntoPage = false,
+  onInsertTextIntoPage,
 }) => {
   const [filterText, setFilterText] = useState('');
   const [readFilter, setReadFilter] = useState<'unread' | 'all'>('unread');
@@ -208,6 +225,7 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
     loadCustomWallpaper()
   );
   const [wallpaperNotice, setWallpaperNotice] = useState<string | null>(null);
+  const [bookmarkNotice, setBookmarkNotice] = useState<string | null>(null);
   const accent = ACCENT_THEMES[settings.accentColor];
 
   const handleUploadCustomWallpaper = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -312,6 +330,53 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
         {/* 1. SMART AD-BLOCKER & PRIVACY SHIELD */}
         {mode === 'shield' && (
           <>
+            {/* 1-Click Per-Site Whitelist Toggle (for Banking / Tax / ERP portals) */}
+            {activeTab.url.startsWith('http') &&
+              (() => {
+                const domain = extractDomain(activeTab.url);
+                const rule = siteRules[domain];
+                const isWhitelisted = rule?.adBlockLevel === 'off';
+                return (
+                  <div
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 ${
+                      isWhitelisted
+                        ? 'bg-amber-500/10 border-amber-500/30'
+                        : 'bg-emerald-500/10 border-emerald-500/25'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        {domain}
+                      </p>
+                      <p
+                        className={`text-[11px] ${
+                          isWhitelisted
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-emerald-700 dark:text-emerald-300'
+                        }`}
+                      >
+                        {isWhitelisted ? 'Đang tạm tắt chặn cho trang này' : 'Lá chắn đang bảo vệ trang này'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSiteRule(domain, {
+                          adBlockLevel: isWhitelisted ? undefined : 'off',
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                        isWhitelisted
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {isWhitelisted ? 'Bật lại lá chắn' : 'Tạm tắt trang này'}
+                    </button>
+                  </div>
+                );
+              })()}
+
             <div className="grid grid-cols-2 gap-3 pb-4 border-b border-slate-200 dark:border-slate-800 tabular-nums">
               <div className="space-y-1">
                 <p className="text-xs text-slate-500 dark:text-slate-400">Trang hiện tại</p>
@@ -842,6 +907,54 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
                 className="w-full h-9 pl-8 pr-3 rounded-lg text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
               />
             </div>
+
+            <div className="flex items-center gap-1.5">
+              {onImportBookmarks && (
+                <label className="flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">
+                  <Upload className="w-3.5 h-3.5 text-sky-500" />
+                  Nhập Chrome/Edge
+                  <input
+                    type="file"
+                    accept=".html,.htm,.json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      const txt = await file.text();
+                      const parsed = parseBookmarksFileContent(txt);
+                      if (parsed.length === 0) {
+                        setBookmarkNotice('Không tìm thấy dấu trang hợp lệ trong tệp.');
+                      } else {
+                        const added = await onImportBookmarks(parsed);
+                        setBookmarkNotice(`Đã nhập ${added} dấu trang mới!`);
+                      }
+                      window.setTimeout(() => setBookmarkNotice(null), 3000);
+                    }}
+                  />
+                </label>
+              )}
+              {bookmarks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportBookmarksToHtml(bookmarks);
+                    setBookmarkNotice('Đã xuất tệp dấu trang HTML chuẩn Chrome/Edge!');
+                    window.setTimeout(() => setBookmarkNotice(null), 2600);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors shrink-0"
+                >
+                  <FileDown className="w-3.5 h-3.5 text-emerald-500" />
+                  Xuất HTML
+                </button>
+              )}
+            </div>
+
+            {bookmarkNotice && (
+              <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                {bookmarkNotice}
+              </div>
+            )}
 
             {filteredBookmarks.length === 0 ? (
               <p className="text-xs text-slate-500 py-8 text-center">
@@ -1508,8 +1621,22 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
           </div>
         )}
 
-        {/* 10. SIDEBAR MINI-TOOLS (POMODORO, CALCULATOR, CONVERTER) */}
-        {mode === 'tools' && <MiniToolsPanel />}
+        {/* 10. SIDEBAR MINI-TOOLS (FOCUS SHIELD, AMBIENT, MEDIA BOOSTER, CALCULATOR, CONVERTER) */}
+        {mode === 'tools' && (
+          <MiniToolsPanel
+            focusShield={focusShield}
+            onUpdateFocusShield={onUpdateFocusShield}
+            onDispatchMediaControl={onDispatchMediaControl}
+          />
+        )}
+
+        {/* 11. BILINGUAL BUSINESS EMAIL & WRITING ASSISTANT */}
+        {mode === 'writer' && (
+          <EmailWriterPanel
+            canInsertIntoPage={canInsertIntoPage}
+            onInsertText={onInsertTextIntoPage}
+          />
+        )}
       </div>
     </aside>
   );

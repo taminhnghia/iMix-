@@ -237,6 +237,30 @@ export const DEFAULT_BOOKMARKS: BookmarkItem[] = [
     isPinned: true,
     createdAtMs: 1700000000300,
   },
+  {
+    id: 'bm-viecai',
+    title: 'ViecAI',
+    url: 'https://viecai.asia',
+    folder: 'Tham khảo',
+    isPinned: true,
+    createdAtMs: 1700000000400,
+  },
+  {
+    id: 'bm-hochanh',
+    title: 'Học Hành',
+    url: 'https://hochanh.asia',
+    folder: 'Tham khảo',
+    isPinned: true,
+    createdAtMs: 1700000000500,
+  },
+  {
+    id: 'bm-vista24',
+    title: 'Vista24',
+    url: 'https://vista24.asia',
+    folder: 'Tham khảo',
+    isPinned: true,
+    createdAtMs: 1700000000600,
+  },
 ];
 
 export function normalizeOmniboxInput(rawInput: string): {
@@ -287,11 +311,63 @@ export function extractDomain(url: string): string {
   }
 }
 
+export const KNOWN_SITE_FAVICONS: Record<string, string> = {
+  'roarcoffee.vn': 'https://roarcoffee.vn/favicon.svg',
+  'vinaoffice.asia': 'https://vinaoffice.asia/pwa-192x192.png',
+  'nexoerp.asia': 'https://nexoerp.asia/nexo-logo.png',
+  'viecai.asia': 'https://viecai.asia/icon.svg',
+  'hochanh.asia': 'https://hochanh.asia/favicon.svg',
+  'vista24.asia': 'https://vista24.asia/icon.svg',
+  'imix.asia': '/favicon.svg',
+};
+
+export function getFaviconCandidates(url: string, explicitSrc?: string | null): string[] {
+  const list: string[] = [];
+  if (explicitSrc && explicitSrc.trim()) {
+    list.push(explicitSrc.trim());
+  }
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    return list;
+  }
+  try {
+    const parsed = new URL(url);
+    const domain = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    const known = KNOWN_SITE_FAVICONS[domain];
+    if (known && !list.includes(known)) {
+      list.push(known);
+    }
+
+    // Use real server-side <link rel="icon"> discovery when running on http/https origin
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+    ) {
+      const apiUrl = `/api/favicon?url=${encodeURIComponent(parsed.origin)}`;
+      if (!list.includes(apiUrl)) list.push(apiUrl);
+    }
+
+    const directIco = `${parsed.origin}/favicon.ico`;
+    if (!list.includes(directIco)) list.push(directIco);
+
+    const googleFallback = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(
+      parsed.hostname
+    )}&sz=64`;
+    if (!list.includes(googleFallback)) list.push(googleFallback);
+  } catch {
+    // ignore invalid url
+  }
+  return list;
+}
+
 export function getFaviconUrl(url: string): string | null {
   if (!url.startsWith('http://') && !url.startsWith('https://')) return null;
   try {
-    const host = new URL(url).hostname;
-    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
+    const parsed = new URL(url);
+    const domain = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    if (KNOWN_SITE_FAVICONS[domain]) {
+      return KNOWN_SITE_FAVICONS[domain];
+    }
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=64`;
   } catch {
     return null;
   }

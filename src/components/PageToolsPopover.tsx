@@ -1,21 +1,45 @@
 import React, { useState } from 'react';
 import {
   AlarmClock,
+  AppWindow,
+  BarChart3,
   BellRing,
+  BookOpen,
+  Camera,
   Check,
+  ChevronDown,
+  Clapperboard,
   Copy,
   EyeOff,
+  FileCheck2,
+  FileSpreadsheet,
   FileText,
   Flame,
+  GraduationCap,
+  Headphones,
+  Languages,
+  Layers,
+  Lock,
   Mail,
+  Moon,
+  MousePointerClick,
   Package,
+  PanelRight,
+  PenLine,
   Presentation,
   QrCode,
+  Radio,
   RefreshCw,
   Sparkles,
+  Sun,
   Trash2,
+  Users,
   X,
+  Zap,
 } from 'lucide-react';
+import type { RenderMode } from '../types/browser';
+import type { EyeCareConfig } from '../lib/eyeCare';
+import { SESSION_CONTAINERS, type SessionContainerId } from '../lib/sessions';
 import {
   cleanTrackingUrl,
   formatSnoozeTime,
@@ -35,14 +59,47 @@ interface PageToolsPopoverProps {
   open: boolean;
   pageUrl: string;
   pageTitle: string;
+  liteMode?: boolean;
+  renderMode?: RenderMode;
+  canSwitchRenderMode?: boolean;
+  canUseLiveRender?: boolean;
+  miniAppRailVisible?: boolean;
+  detectedMediaCount?: number;
   autoRefresh?: AutoRefreshConfig;
   formDrafts: FormDraftItem[];
   demoMode?: boolean;
   snoozedTabs?: SnoozedTabItem[];
+  eyeCare?: EyeCareConfig;
+  darkWeb?: boolean;
+  duplicateTabCount?: number;
+  flashcardDueCount?: number;
+  sessionContainerId?: SessionContainerId;
+  onChangeSessionContainer?: (containerId: SessionContainerId) => void;
+  onBilingualRead?: () => void;
+  onOpenPageExtractor?: () => void;
+  onTriggerPinLock?: () => void;
+  onOpenMorningBriefing?: () => void;
+  onOpenScreenTime?: () => void;
+  onOpenAutofillVault?: () => void;
+  onOpenEmailWriter?: () => void;
+  mouseGesturesEnabled?: boolean;
+  onToggleMouseGestures?: () => void;
   onClose: () => void;
+  onToggleLiteMode?: () => void;
+  onSleepBackgroundTabs?: () => void;
+  onUpdateEyeCare?: (next: EyeCareConfig) => void;
+  onToggleDarkWeb?: () => void;
+  onCleanDuplicateTabs?: () => void;
+  onOpenFlashcards?: () => void;
+  onSelectRenderMode?: (mode: RenderMode) => void;
+  onCaptureScreenshot?: () => void;
+  onOpenMediaDownloader?: () => void;
+  onToggleMiniAppRail?: () => void;
   onSetAutoRefresh: (intervalSec: number, watchChanges: boolean) => void;
   onBurnCurrentSite: () => Promise<void>;
   onOpenQr: (url: string) => void;
+  onTranslatePage?: () => void;
+  onOpenSiteAsApp?: () => void;
   onTriggerBossKey: () => void;
   onOpenTempMail?: () => void;
   onToggleDemoMode?: () => void;
@@ -67,14 +124,47 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
   open,
   pageUrl,
   pageTitle,
+  liteMode = false,
+  renderMode = 'live',
+  canSwitchRenderMode = false,
+  canUseLiveRender = true,
+  miniAppRailVisible = false,
+  detectedMediaCount = 0,
   autoRefresh,
   formDrafts,
   demoMode = false,
   snoozedTabs = [],
+  eyeCare,
+  darkWeb = false,
+  duplicateTabCount = 0,
+  flashcardDueCount = 0,
+  sessionContainerId = 'default',
+  onChangeSessionContainer,
+  onBilingualRead,
+  onOpenPageExtractor,
+  onTriggerPinLock,
+  onOpenMorningBriefing,
+  onOpenScreenTime,
+  onOpenAutofillVault,
+  onOpenEmailWriter,
+  mouseGesturesEnabled = true,
+  onToggleMouseGestures,
   onClose,
+  onToggleLiteMode,
+  onSleepBackgroundTabs,
+  onUpdateEyeCare,
+  onToggleDarkWeb,
+  onCleanDuplicateTabs,
+  onOpenFlashcards,
+  onSelectRenderMode,
+  onCaptureScreenshot,
+  onOpenMediaDownloader,
+  onToggleMiniAppRail,
   onSetAutoRefresh,
   onBurnCurrentSite,
   onOpenQr,
+  onTranslatePage,
+  onOpenSiteAsApp,
   onTriggerBossKey,
   onOpenTempMail,
   onToggleDemoMode,
@@ -90,6 +180,7 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
   const [copiedClean, setCopiedClean] = useState(false);
   const [burnMessage, setBurnMessage] = useState<string | null>(null);
   const [copiedDraftId, setCopiedDraftId] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   if (!open) return null;
 
@@ -97,6 +188,8 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
   const cleaned = isWeb ? cleanTrackingUrl(pageUrl) : { cleanUrl: pageUrl, removedCount: 0 };
   const activeInterval = autoRefresh?.intervalSec || 0;
   const watchChanges = Boolean(autoRefresh?.watchChanges);
+  const hasActiveAdvanced =
+    activeInterval > 0 || demoMode || snoozedTabs.length > 0 || formDrafts.length > 0;
 
   const handleCopyCleanLink = () => {
     if (!isWeb) return;
@@ -111,7 +204,7 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
     setBurnMessage(null);
     try {
       await onBurnCurrentSite();
-      setBurnMessage('Đã đốt sạch cookie & bộ nhớ đệm riêng của trang này!');
+      setBurnMessage('Đã xóa sạch cookie & bộ nhớ đệm riêng trang này.');
       setTimeout(() => setBurnMessage(null), 2600);
     } finally {
       setBurning(false);
@@ -122,13 +215,13 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
     <div className="fixed inset-0 z-50" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
-        className="fixed top-20 right-14 w-[350px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5.5rem)] flex flex-col rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
+        className="fixed top-20 right-14 w-[348px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5.5rem)] flex flex-col rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
       >
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
             <div className="min-w-0">
-              <h3 className="font-display text-xs font-semibold truncate">Công cụ Trang & Bảo vệ</h3>
+              <h3 className="font-display text-xs font-semibold truncate">Công cụ duyệt nhanh</h3>
               <p className="text-[10px] text-slate-500 truncate">{pageTitle || 'Tab hiện tại'}</p>
             </div>
           </div>
@@ -141,56 +234,251 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          {/* 1. Auto-Refresh & Page Change Watcher */}
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                <RefreshCw className={`w-3.5 h-3.5 text-sky-500 ${activeInterval > 0 ? 'animate-spin' : ''}`} />
-                Tự động F5 & Theo dõi biến động
-              </span>
-              {activeInterval > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 text-[10px] font-semibold">
-                  Đang chạy
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-5 gap-1">
-              {INTERVAL_OPTIONS.map((opt) => (
-                <button
-                  key={opt.sec}
-                  type="button"
-                  disabled={!isWeb && opt.sec > 0}
-                  onClick={() => onSetAutoRefresh(opt.sec, opt.sec > 0 ? watchChanges : false)}
-                  className={`py-1.5 rounded-lg text-[11px] font-medium transition-colors disabled:opacity-40 ${
-                    activeInterval === opt.sec
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {/* 1. Priority Performance Row: Lite Mode & Instant RAM Sleep */}
+          {onToggleLiteMode && (
+            <div
+              className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                liteMode
+                  ? 'bg-emerald-500/10 border-emerald-500/30'
+                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={onToggleLiteMode}
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+              >
+                <span
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    liteMode
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-amber-500'
                   }`}
                 >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer">
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-                <BellRing className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                Phát chuông & báo khi trang thay đổi
-              </span>
-              <input
-                type="checkbox"
-                disabled={!isWeb}
-                checked={watchChanges}
-                onChange={(e) =>
-                  onSetAutoRefresh(activeInterval > 0 ? activeInterval : 30, e.target.checked)
-                }
-                className="accent-sky-600"
-              />
-            </label>
-          </div>
+                  <Zap className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold truncate">
+                    Chế độ Siêu nhẹ {liteMode ? '· Đang bật' : ''}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    Ngủ đông tab nền, tắt hiệu ứng nặng
+                  </p>
+                </div>
+              </button>
 
-          {/* 2. Quick Actions: Clean Link, QR Code, Site Burner, Boss Key */}
+              {onSleepBackgroundTabs && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSleepBackgroundTabs();
+                    onClose();
+                  }}
+                  title="Ngủ đông toàn bộ tab nền để giải phóng RAM ngay"
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[10px] font-semibold shrink-0"
+                >
+                  <Moon className="w-3 h-3 text-indigo-500" />
+                  Dọn RAM
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 1b. Eye-Care Blue-Light Warm Filter & Per-Site Dark Web */}
+          {eyeCare && onUpdateEyeCare && (
+            <div className="rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                  <Sun className="w-3.5 h-3.5 text-amber-500" />
+                  Bảo vệ mắt (Eye-Care)
+                </span>
+                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-amber-200/60 dark:border-slate-700">
+                  {(
+                    [
+                      { id: 'off', label: 'Tắt' },
+                      { id: 'on', label: 'Bật' },
+                      { id: 'schedule', label: '19h–6h' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onUpdateEyeCare({ ...eyeCare, mode: opt.id })}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
+                        eyeCare.mode === opt.id
+                          ? 'bg-amber-500 text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="text-[10px] text-amber-800/80 dark:text-amber-300/80 whitespace-nowrap tabular-nums">
+                    Độ ấm {eyeCare.warmth}%
+                  </span>
+                  <input
+                    type="range"
+                    min={15}
+                    max={55}
+                    value={eyeCare.warmth}
+                    onChange={(e) =>
+                      onUpdateEyeCare({
+                        ...eyeCare,
+                        mode: eyeCare.mode === 'off' ? 'on' : eyeCare.mode,
+                        warmth: Number(e.target.value),
+                      })
+                    }
+                    className="flex-1 accent-amber-500 h-1"
+                  />
+                </div>
+                {onToggleDarkWeb && (
+                  <button
+                    type="button"
+                    onClick={onToggleDarkWeb}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-semibold border whitespace-nowrap transition-colors ${
+                      darkWeb
+                        ? 'bg-slate-900 text-white border-slate-700'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {darkWeb ? 'Nền tối: Bật' : 'Tối trang này'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 1c. Duplicate Tab Cleaner Alert (appears only when duplicates exist) */}
+          {duplicateTabCount > 0 && onCleanDuplicateTabs && (
+            <button
+              type="button"
+              onClick={() => {
+                onCleanDuplicateTabs();
+                onClose();
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/15 border border-sky-500/25 flex items-center justify-between gap-2 text-left transition-colors"
+            >
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                Gộp & đóng {duplicateTabCount} tab bị trùng
+              </span>
+              <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400">Dọn ngay</span>
+            </button>
+          )}
+
+          {/* 1d. Multi-Account Session Container Switcher (run 2-3 Zalo / Gmail / ERP accounts side by side) */}
+          {onChangeSessionContainer && (
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                  <Users className="w-3.5 h-3.5 text-sky-500" />
+                  Phiên đăng nhập riêng (Multi-Account)
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {SESSION_CONTAINERS.map((sc) => {
+                  const active = sessionContainerId === sc.id;
+                  return (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      title={sc.description}
+                      onClick={() => {
+                        onChangeSessionContainer(sc.id);
+                        onClose();
+                      }}
+                      className={`py-1.5 px-1 rounded-lg text-[10px] font-semibold flex flex-col items-center gap-1 transition-colors border ${
+                        active
+                          ? 'bg-white dark:bg-slate-900 border-sky-500 text-slate-900 dark:text-white shadow-2xs'
+                          : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-900/60'
+                      }`}
+                    >
+                      <span className={`w-2 h-2 rounded-full ${sc.dotClass}`} />
+                      <span className="truncate w-full text-center">{sc.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 2. Compact Page Render Mode Switch (when on a webpage) */}
+          {canSwitchRenderMode && onSelectRenderMode && (
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-1.5 grid grid-cols-3 gap-1">
+              {canUseLiveRender && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectRenderMode('live');
+                    onClose();
+                  }}
+                  className={`inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+                    renderMode === 'live'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Radio className="w-3 h-3 text-emerald-500" />
+                  Trực tiếp
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectRenderMode('clean');
+                  onClose();
+                }}
+                className={`py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+                  renderMode === 'clean'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Web sạch
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectRenderMode('reader');
+                  onClose();
+                }}
+                className={`inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+                  renderMode === 'reader'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <BookOpen className="w-3 h-3 text-sky-500" />
+                Chế độ đọc
+              </button>
+            </div>
+          )}
+
+          {/* 3. Essential Fast-Browsing Actions (Clean 2-Column Grid) */}
           <div className="grid grid-cols-2 gap-1.5">
+            {onCaptureScreenshot && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onCaptureScreenshot();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+              >
+                <Camera className="w-4 h-4 text-sky-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Chụp màn hình</p>
+                  <p className="text-[10px] text-slate-500 truncate">Ctrl+Shift+S</p>
+                </div>
+              </button>
+            )}
+
             <button
               type="button"
               disabled={!isWeb}
@@ -204,13 +492,33 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
               )}
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold truncate">
-                  {copiedClean ? 'Đã chép link sạch!' : 'Chép Link Sạch'}
+                  {copiedClean ? 'Đã chép link!' : 'Chép Link Sạch'}
                 </p>
                 <p className="text-[10px] text-slate-500 truncate">
-                  {cleaned.removedCount > 0 ? `Cắt ${cleaned.removedCount} mã theo dõi` : 'Không dính utm/fbclid'}
+                  {cleaned.removedCount > 0 ? `Bỏ ${cleaned.removedCount} tracking` : 'Link gọn sạch'}
                 </p>
               </div>
             </button>
+
+            {onOpenMediaDownloader && (
+              <button
+                type="button"
+                disabled={!isWeb}
+                onClick={() => {
+                  onClose();
+                  onOpenMediaDownloader();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+              >
+                <Clapperboard className="w-4 h-4 text-emerald-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">
+                    Tải Video/MP3{detectedMediaCount > 0 ? ` (${detectedMediaCount})` : ''}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">Bắt media trang</p>
+                </div>
+              </button>
+            )}
 
             <button
               type="button"
@@ -223,10 +531,239 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
             >
               <QrCode className="w-4 h-4 text-indigo-500 shrink-0" />
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold truncate">Mã QR trang này</p>
-                <p className="text-[10px] text-slate-500 truncate">Quét mở sang ĐT</p>
+                <p className="text-[11px] font-semibold truncate">Mã QR trang</p>
+                <p className="text-[10px] text-slate-500 truncate">Mở nhanh sang ĐT</p>
               </div>
             </button>
+
+            {onToggleMiniAppRail && (
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleMiniAppRail();
+                  onClose();
+                }}
+                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
+                  miniAppRailVisible
+                    ? 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <PanelRight className="w-4 h-4 text-sky-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Thanh Mini-App</p>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {miniAppRailVisible ? 'Đang hiện' : 'Đang ẩn gọn'}
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {onOpenFlashcards && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenFlashcards();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/15 text-left transition-colors"
+              >
+                <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                    Flashcards Anh
+                  </p>
+                  <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 truncate tabular-nums">
+                    {flashcardDueCount > 0 ? `${flashcardDueCount} thẻ cần ôn` : 'Luyện từ vựng'}
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {onOpenPageExtractor && (
+              <button
+                type="button"
+                disabled={!isWeb}
+                onClick={() => {
+                  onClose();
+                  onOpenPageExtractor();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Trích xuất dữ liệu</p>
+                  <p className="text-[10px] text-slate-500 truncate">Bảng CSV · SĐT · Ảnh</p>
+                </div>
+              </button>
+            )}
+
+            {onBilingualRead && (
+              <button
+                type="button"
+                disabled={!isWeb}
+                onClick={() => {
+                  onClose();
+                  onBilingualRead();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/15 text-left disabled:opacity-40 transition-colors"
+              >
+                <Languages className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                    Đọc song ngữ
+                  </p>
+                  <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 truncate">
+                    Dịch dưới từng đoạn
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {onTriggerPinLock && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onTriggerPinLock();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+              >
+                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Khóa nhanh PIN</p>
+                  <p className="text-[10px] text-slate-500 truncate">Ctrl+Shift+L</p>
+                </div>
+              </button>
+            )}
+
+            {onOpenMorningBriefing && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenMorningBriefing();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/15 text-left transition-colors"
+              >
+                <Headphones className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 truncate">
+                    Nghe Tin Sáng
+                  </p>
+                  <p className="text-[10px] text-amber-700/80 dark:text-amber-400/80 truncate">
+                    RSS & Podcast đọc
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {onOpenScreenTime && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenScreenTime();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+              >
+                <BarChart3 className="w-4 h-4 text-sky-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Screen Time</p>
+                  <p className="text-[10px] text-slate-500 truncate">Công việc · Giải trí</p>
+                </div>
+              </button>
+            )}
+
+            {onOpenAutofillVault && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAutofillVault();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+              >
+                <FileCheck2 className="w-4 h-4 text-indigo-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Điền Form 1 chạm</p>
+                  <p className="text-[10px] text-slate-500 truncate">MST · Hóa đơn · STK</p>
+                </div>
+              </button>
+            )}
+
+            {onOpenEmailWriter && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenEmailWriter();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+              >
+                <PenLine className="w-4 h-4 text-sky-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Soạn Email Anh-Việt</p>
+                  <p className="text-[10px] text-slate-500 truncate">Mẫu chuẩn công sở</p>
+                </div>
+              </button>
+            )}
+
+            {onToggleMouseGestures && (
+              <button
+                type="button"
+                onClick={onToggleMouseGestures}
+                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
+                  mouseGesturesEnabled
+                    ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-200'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <MousePointerClick className="w-4 h-4 text-sky-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">
+                    Cử chỉ chuột {mouseGesturesEnabled ? '· Bật' : ''}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">Chuột phải: ← → ↓→</p>
+                </div>
+              </button>
+            )}
+
+            {onTranslatePage && (
+              <button
+                type="button"
+                disabled={!isWeb}
+                onClick={() => {
+                  onClose();
+                  onTranslatePage();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+              >
+                <Languages className="w-4 h-4 text-sky-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Dịch toàn trang</p>
+                  <p className="text-[10px] text-slate-500 truncate">Sang Tiếng Việt</p>
+                </div>
+              </button>
+            )}
+
+            {onOpenSiteAsApp && (
+              <button
+                type="button"
+                disabled={!isWeb}
+                onClick={() => {
+                  onClose();
+                  onOpenSiteAsApp();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+              >
+                <AppWindow className="w-4 h-4 text-violet-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Mở dạng App</p>
+                  <p className="text-[10px] text-slate-500 truncate">Cửa sổ riêng gọn</p>
+                </div>
+              </button>
+            )}
 
             <button
               type="button"
@@ -237,26 +774,11 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
               <Flame className="w-4 h-4 text-rose-500 shrink-0" />
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 truncate">
-                  {burning ? 'Đang đốt...' : 'Đốt sạch trang này'}
+                  {burning ? 'Đang xóa...' : 'Đốt sạch trang'}
                 </p>
                 <p className="text-[10px] text-rose-600/80 dark:text-rose-400/80 truncate">
-                  Xóa cookie riêng trang
+                  Xóa cookie trang này
                 </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onTriggerBossKey();
-              }}
-              className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
-            >
-              <EyeOff className="w-4 h-4 text-amber-500 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold truncate">Phím ẩn nhanh</p>
-                <p className="text-[10px] text-slate-500 truncate">Boss Key · Alt+B</p>
               </div>
             </button>
           </div>
@@ -267,31 +789,95 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
             </div>
           )}
 
-          {/* 2.5 Pro Power Features: Temp Mail OTP, Demo Privacy Curtain, Shareable Tab Pack */}
-          {(onOpenTempMail || onToggleDemoMode || onOpenTabPack) && (
-            <div className="grid grid-cols-1 gap-1.5">
-              {onOpenTempMail && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenTempMail();
-                  }}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-gradient-to-r from-sky-500/10 to-violet-500/10 border border-sky-500/25 hover:from-sky-500/15 hover:to-violet-500/15 text-left transition-colors"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Mail className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold truncate">Email Ẩn Danh 1 Chạm & Tự bắt OTP</p>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                        Tạo mail phụ nhận mã xác thực, chống spam hộp thư chính
-                      </p>
-                    </div>
-                  </div>
-                </button>
+          {/* 4. Collapsible Secondary Power Tools (Hidden by default to stay super clean!) */}
+          <button
+            type="button"
+            onClick={() => setAdvancedOpen((v) => !v)}
+            className="w-full px-3 py-2 rounded-xl bg-slate-100/90 dark:bg-slate-800/70 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              Công cụ nâng cao
+              {hasActiveAdvanced && (
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
               )}
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                advancedOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
 
+          {advancedOpen && (
+            <div className="space-y-2.5 pt-0.5">
+              {/* Auto-Refresh & Page Change Watcher */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 text-sky-500 ${activeInterval > 0 ? 'animate-spin' : ''}`}
+                    />
+                    Tự động F5 trang
+                  </span>
+                  {activeInterval > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 text-[10px] font-semibold">
+                      Đang chạy
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {INTERVAL_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.sec}
+                      type="button"
+                      disabled={!isWeb && opt.sec > 0}
+                      onClick={() => onSetAutoRefresh(opt.sec, opt.sec > 0 ? watchChanges : false)}
+                      className={`py-1.5 rounded-lg text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                        activeInterval === opt.sec
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <label className="flex items-center justify-between gap-2 pt-0.5 cursor-pointer">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                    <BellRing className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    Báo chuông khi nội dung đổi
+                  </span>
+                  <input
+                    type="checkbox"
+                    disabled={!isWeb}
+                    checked={watchChanges}
+                    onChange={(e) =>
+                      onSetAutoRefresh(activeInterval > 0 ? activeInterval : 30, e.target.checked)
+                    }
+                    className="accent-sky-600"
+                  />
+                </label>
+              </div>
+
+              {/* Privacy & Sharing Mini-Grid */}
               <div className="grid grid-cols-2 gap-1.5">
+                {onOpenTempMail && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenTempMail();
+                    }}
+                    className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                  >
+                    <Mail className="w-4 h-4 text-sky-500 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold truncate">Email OTP ẩn</p>
+                      <p className="text-[10px] text-slate-500 truncate">Chống spam</p>
+                    </div>
+                  </button>
+                )}
+
                 {onToggleDemoMode && (
                   <button
                     type="button"
@@ -308,9 +894,9 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
                     <Presentation className="w-4 h-4 text-emerald-500 shrink-0" />
                     <div className="min-w-0">
                       <p className="text-[11px] font-semibold truncate">
-                        {demoMode ? 'Đang bật Demo' : 'Chia sẻ màn hình'}
+                        {demoMode ? 'Đang bật Demo' : 'Che màn hình'}
                       </p>
-                      <p className="text-[10px] text-slate-500 truncate">Che tab & vẽ ô mờ · Alt+M</p>
+                      <p className="text-[10px] text-slate-500 truncate">Alt+M</p>
                     </div>
                   </button>
                 )}
@@ -327,158 +913,166 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
                     <Package className="w-4 h-4 text-violet-500 shrink-0" />
                     <div className="min-w-0">
                       <p className="text-[11px] font-semibold truncate">Gói Tab (.imix)</p>
-                      <p className="text-[10px] text-slate-500 truncate">Xuất/mở bộ tab 1 chạm</p>
+                      <p className="text-[10px] text-slate-500 truncate">Chia sẻ bộ tab</p>
                     </div>
                   </button>
                 )}
-              </div>
-            </div>
-          )}
 
-          {/* 2.8 Tab Snooze Scheduler & Active Snoozed List */}
-          {onSnoozeCurrentTab && (
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                  <AlarmClock className="w-3.5 h-3.5 text-amber-500" />
-                  Hẹn giờ đóng & mở lại Tab (Snooze)
-                </span>
-                {snoozedTabs.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
-                    {snoozedTabs.length} chờ
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {(
-                  [
-                    { id: '30m', label: '30p' },
-                    { id: '2h', label: '2 giờ' },
-                    { id: 'tonight', label: 'Tối 19h' },
-                    { id: 'tomorrow', label: 'Mai 9h' },
-                    { id: 'next_monday', label: 'Thứ 2' },
-                  ] as Array<{ id: SnoozePresetId; label: string }>
-                ).map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={!isWeb}
-                    onClick={() => {
-                      onSnoozeCurrentTab(preset.id);
-                      onClose();
-                    }}
-                    className="py-1.5 rounded-lg text-[10px] font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-amber-500 hover:text-white hover:border-amber-500 disabled:opacity-40 transition-colors"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onTriggerBossKey();
+                  }}
+                  className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                >
+                  <EyeOff className="w-4 h-4 text-amber-500 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold truncate">Phím ẩn nhanh</p>
+                    <p className="text-[10px] text-slate-500 truncate">Boss Key · Alt+B</p>
+                  </div>
+                </button>
               </div>
 
-              {snoozedTabs.length > 0 && (
-                <div className="space-y-1 pt-1 max-h-32 overflow-y-auto">
-                  {snoozedTabs.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70"
+              {/* Tab Snooze */}
+              {onSnoozeCurrentTab && (
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                      <AlarmClock className="w-3.5 h-3.5 text-amber-500" />
+                      Hẹn giờ mở lại Tab
+                    </span>
+                    {snoozedTabs.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                        {snoozedTabs.length} chờ
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {(
+                      [
+                        { id: '30m', label: '30p' },
+                        { id: '2h', label: '2 giờ' },
+                        { id: 'tonight', label: 'Tối 19h' },
+                        { id: 'tomorrow', label: 'Mai 9h' },
+                        { id: 'next_monday', label: 'Thứ 2' },
+                      ] as Array<{ id: SnoozePresetId; label: string }>
+                    ).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onSnoozeCurrentTab(preset.id);
+                          onClose();
+                        }}
+                        className="py-1.5 rounded-lg text-[10px] font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-amber-500 hover:text-white hover:border-amber-500 disabled:opacity-40 transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {snoozedTabs.length > 0 && (
+                    <div className="space-y-1 pt-1 max-h-28 overflow-y-auto">
+                      {snoozedTabs.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11px] font-medium truncate">{item.title}</p>
+                            <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                              {formatSnoozeTime(item.wakeAtMs)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {onWakeSnoozedTab && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onWakeSnoozedTab(item.id);
+                                  onClose();
+                                }}
+                                className="px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold"
+                              >
+                                Mở ngay
+                              </button>
+                            )}
+                            {onDeleteSnoozedTab && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteSnoozedTab(item.id)}
+                                className="p-0.5 text-slate-400 hover:text-rose-500"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Auto Form Recovery Drafts */}
+              {formDrafts.length > 0 && (
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                      <FileText className="w-3.5 h-3.5 text-emerald-500" />
+                      Bản nháp Form ({formDrafts.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onClearDrafts}
+                      className="text-[10px] text-rose-500 hover:underline"
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-medium truncate">{item.title}</p>
-                        <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-                          ⏰ {formatSnoozeTime(item.wakeAtMs)}
+                      Xóa hết
+                    </button>
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {formDrafts.slice(0, 5).map((draft) => (
+                      <div
+                        key={draft.id}
+                        className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 truncate">
+                            {draft.domain} · {draft.fieldLabel}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onPasteDraft(draft.text);
+                                setCopiedDraftId(draft.id);
+                                setTimeout(() => setCopiedDraftId(null), 1500);
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-medium"
+                            >
+                              {copiedDraftId === draft.id ? 'Đã dán' : 'Khôi phục'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteDraft(draft.id)}
+                              className="p-0.5 text-slate-400 hover:text-rose-500"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
+                          {draft.text}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {onWakeSnoozedTab && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onWakeSnoozedTab(item.id);
-                              onClose();
-                            }}
-                            className="px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold"
-                          >
-                            Mở ngay
-                          </button>
-                        )}
-                        {onDeleteSnoozedTab && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteSnoozedTab(item.id)}
-                            className="p-0.5 text-slate-400 hover:text-rose-500"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
           )}
-
-          {/* 3. Auto Form Recovery Drafts */}
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                <FileText className="w-3.5 h-3.5 text-emerald-500" />
-                Khôi phục bản nháp Form ({formDrafts.length})
-              </span>
-              {formDrafts.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onClearDrafts}
-                  className="text-[10px] text-rose-500 hover:underline"
-                >
-                  Xóa hết
-                </button>
-              )}
-            </div>
-
-            {formDrafts.length === 0 ? (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                Tự động giữ bản nháp khi bạn gõ nội dung dài trên web (không bao giờ lưu mật khẩu) để lỡ đóng nhầm tab vẫn lấy lại được.
-              </p>
-            ) : (
-              <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                {formDrafts.slice(0, 6).map((draft) => (
-                  <div
-                    key={draft.id}
-                    className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 space-y-1"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 truncate">
-                        {draft.domain} · {draft.fieldLabel}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onPasteDraft(draft.text);
-                            setCopiedDraftId(draft.id);
-                            setTimeout(() => setCopiedDraftId(null), 1500);
-                          }}
-                          className="px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-medium"
-                        >
-                          {copiedDraftId === draft.id ? 'Đã dán/chép' : 'Khôi phục'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteDraft(draft.id)}
-                          className="p-0.5 text-slate-400 hover:text-rose-500"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
-                      {draft.text}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </div>
