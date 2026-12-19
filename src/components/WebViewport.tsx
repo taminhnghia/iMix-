@@ -110,6 +110,12 @@ interface WebViewportProps {
   onScrollRatio?: (ratio: number) => void;
   externalScrollRatio?: { ratio: number; seq: number } | null;
   effectiveAdBlockLevel?: BrowserSettings['adBlockLevel'];
+  zapperActive?: boolean;
+  zapperRules?: string[];
+  onZappedSelector?: (selector: string) => void;
+  onUndoZapper?: () => void;
+  onClearZapper?: () => void;
+  onExitZapper?: () => void;
   onSyncDesktopTab?: (
     tabId: string,
     patch: {
@@ -289,6 +295,12 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   onScrollRatio,
   externalScrollRatio,
   effectiveAdBlockLevel,
+  zapperActive = false,
+  zapperRules = [],
+  onZappedSelector,
+  onUndoZapper,
+  onClearZapper,
+  onExitZapper,
   onSyncDesktopTab,
 }) => {
   const accent = ACCENT_THEMES[settings.accentColor];
@@ -437,19 +449,24 @@ export const WebViewport: React.FC<WebViewportProps> = ({
           active: typeof data.active === 'number' ? data.active : 0,
           total: typeof data.total === 'number' ? data.total : 0,
         });
+      } else if (data.type === 'KAIRO_ZAPPED') {
+        if (typeof data.selector === 'string' && data.selector.trim()) {
+          onZappedSelector?.(data.selector.trim());
+        }
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [isPrimary, tab.id, onNavigate, onPrefetch]);
+  }, [isPrimary, tab.id, onNavigate, onPrefetch, onZappedSelector]);
 
-  // Sync Force Dark Web mode to Clean Web iframe
+  // Sync Force Dark Web mode & Element Zapper rules to Clean Web iframe
   const syncDarkWebToIframe = useCallback(() => {
-    cleanIframeRef.current?.contentWindow?.postMessage(
-      { type: 'KAIRO_DARK_WEB', enabled: darkWeb },
-      '*'
-    );
-  }, [darkWeb]);
+    const win = cleanIframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage({ type: 'KAIRO_DARK_WEB', enabled: darkWeb }, '*');
+    win.postMessage({ type: 'KAIRO_ZAPPER_APPLY', selectors: zapperRules }, '*');
+    win.postMessage({ type: 'KAIRO_ZAPPER_MODE', enabled: Boolean(isPrimary && zapperActive) }, '*');
+  }, [darkWeb, zapperRules, zapperActive, isPrimary]);
 
   useEffect(() => {
     syncDarkWebToIframe();
@@ -913,6 +930,44 @@ export const WebViewport: React.FC<WebViewportProps> = ({
     return (
       <div className="relative h-full w-full overflow-hidden bg-white">
         {findBarOverlay}
+        {isPrimary && zapperActive && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-900/95 text-white border border-rose-500/50 shadow-2xl text-xs backdrop-blur-md">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-rose-400">
+              <Zap className="w-3.5 h-3.5" />
+              Chế độ xóa rác (Zapper)
+            </span>
+            <span className="text-slate-300">
+              Bấm vào banner/popup để ẩn · Đã ẩn {zapperRules.length} mục
+            </span>
+            {zapperRules.length > 0 && onUndoZapper && (
+              <button
+                type="button"
+                onClick={onUndoZapper}
+                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium"
+              >
+                Hoàn tác
+              </button>
+            )}
+            {zapperRules.length > 0 && onClearZapper && (
+              <button
+                type="button"
+                onClick={onClearZapper}
+                className="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-medium"
+              >
+                Xóa hết quy tắc
+              </button>
+            )}
+            {onExitZapper && (
+              <button
+                type="button"
+                onClick={onExitZapper}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold"
+              >
+                Thoát
+              </button>
+            )}
+          </div>
+        )}
         <iframe
           ref={cleanIframeRef}
           key={`clean-${tab.id}-${page.finalUrl}-${page.adsBlockedCount}`}

@@ -7,6 +7,20 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import * as cheerio from 'cheerio';
+import { GoogleGenAI } from '@google/genai';
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -839,10 +853,112 @@ function processAndSanitizePage(
       setTimeout(collapseEmptyTopGaps, 160);
     });
 
-    // Safe link interception + hover prefetch (120ms debounce)
+    // Element Zapper state & safe CSS selector generator
+    var zapperEnabled = false;
+    var zapperHoveredEl = null;
+    var zapperStyleEl = null;
+    var zapperOutlineStyle = null;
+
+    function ensureZapperStyles() {
+      if (!zapperOutlineStyle) {
+        zapperOutlineStyle = document.createElement('style');
+        zapperOutlineStyle.id = 'imix-zapper-ui-style';
+        zapperOutlineStyle.textContent =
+          '.imix-zapper-hover{outline:2px dashed #ef4444 !important;outline-offset:-2px !important;background-color:rgba(239,68,68,0.12) !important;cursor:crosshair !important;}';
+        (document.head || document.documentElement).appendChild(zapperOutlineStyle);
+      }
+      if (!zapperStyleEl) {
+        zapperStyleEl = document.createElement('style');
+        zapperStyleEl.id = 'imix-zapper-rules-style';
+        (document.head || document.documentElement).appendChild(zapperStyleEl);
+      }
+    }
+
+    function applyZapperSelectors(selectors) {
+      ensureZapperStyles();
+      if (!Array.isArray(selectors) || selectors.length === 0) {
+        zapperStyleEl.textContent = '';
+        return;
+      }
+      var safeRe = /^[a-zA-Z0-9_#.:\-\s>+~\[\]="'()]+$/;
+      var rules = [];
+      for (var i = 0; i < selectors.length && rules.length < 60; i++) {
+        var sel = typeof selectors[i] === 'string' ? selectors[i].trim() : '';
+        if (!sel || sel.length > 180 || !safeRe.test(sel)) continue;
+        if (/^(html|body|head|\*|:root)$/i.test(sel)) continue;
+        rules.push(sel + '{display:none !important;}');
+      }
+      zapperStyleEl.textContent = rules.join('\n');
+    }
+
+    function buildElementSelector(el) {
+      if (!el || el === document.body || el === document.documentElement) return '';
+      if (el.id && /^[a-zA-Z][\w-]{1,60}$/.test(el.id)) {
+        return '#' + el.id;
+      }
+      var parts = [];
+      var cur = el;
+      var depth = 0;
+      while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement && depth < 4) {
+        var tag = cur.tagName.toLowerCase();
+        var seg = tag;
+        if (cur.classList && cur.classList.length) {
+          var cls = [];
+          for (var i = 0; i < cur.classList.length && cls.length < 2; i++) {
+            var c = cur.classList[i];
+            if (c && c !== 'imix-zapper-hover' && /^[a-zA-Z_-][\w-]{1,40}$/.test(c)) {
+              cls.push('.' + c);
+            }
+          }
+          if (cls.length) seg += cls.join('');
+        }
+        var parent = cur.parentElement;
+        if (parent) {
+          var sameTag = 0;
+          var idx = 0;
+          for (var j = 0; j < parent.children.length; j++) {
+            if (parent.children[j].tagName === cur.tagName) {
+              sameTag++;
+              if (parent.children[j] === cur) idx = sameTag;
+            }
+          }
+          if (sameTag > 1 && idx > 0) {
+            seg += ':nth-of-type(' + idx + ')';
+          }
+        }
+        parts.unshift(seg);
+        if (cur.id && /^[a-zA-Z][\w-]{1,60}$/.test(cur.id)) {
+          parts[0] = '#' + cur.id;
+          break;
+        }
+        cur = parent;
+        depth++;
+      }
+      return parts.join(' > ');
+    }
+
+    function clearZapperHover() {
+      if (zapperHoveredEl && zapperHoveredEl.classList) {
+        zapperHoveredEl.classList.remove('imix-zapper-hover');
+      }
+      zapperHoveredEl = null;
+    }
+
+    // Safe link interception + hover prefetch (120ms debounce) + Element Zapper capture
     var hoverTimer = null;
     var lastPrefetched = '';
     document.addEventListener('mouseover', function(e) {
+      if (zapperEnabled) {
+        var targetEl = e.target;
+        if (targetEl && targetEl !== document.body && targetEl !== document.documentElement) {
+          if (zapperHoveredEl !== targetEl) {
+            clearZapperHover();
+            zapperHoveredEl = targetEl;
+            if (targetEl.classList) targetEl.classList.add('imix-zapper-hover');
+          }
+        }
+        return;
+      }
       var el = e.target;
       while (el && el.tagName !== 'A') { el = el.parentElement; }
       if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
@@ -855,6 +971,20 @@ function processAndSanitizePage(
       }
     }, true);
     document.addEventListener('click', function(e) {
+      if (zapperEnabled) {
+        e.preventDefault();
+        e.stopPropagation();
+        var zEl = e.target;
+        clearZapperHover();
+        if (zEl && zEl !== document.body && zEl !== document.documentElement) {
+          var sel = buildElementSelector(zEl);
+          if (sel) {
+            zEl.style.setProperty('display', 'none', 'important');
+            window.parent.postMessage({ type: 'KAIRO_ZAPPED', selector: sel }, '*');
+          }
+        }
+        return;
+      }
       var el = e.target;
       while (el && el.tagName !== 'A') { el = el.parentElement; }
       if (el && el.href && (el.href.indexOf('http://') === 0 || el.href.indexOf('https://') === 0)) {
@@ -938,6 +1068,12 @@ function processAndSanitizePage(
         focusHit(findIdx + (d.dir || 1));
       } else if (d.type === 'KAIRO_FIND_CLEAR') {
         clearFind();
+      } else if (d.type === 'KAIRO_ZAPPER_MODE') {
+        zapperEnabled = !!d.enabled;
+        ensureZapperStyles();
+        if (!zapperEnabled) clearZapperHover();
+      } else if (d.type === 'KAIRO_ZAPPER_APPLY') {
+        applyZapperSelectors(d.selectors || []);
       }
     });
   })();
@@ -3940,6 +4076,164 @@ export function createApiApp() {
       data: null,
     });
     res.status(404).end();
+  });
+
+  // Practical AI Utilities (server-side Gemini via Interactions API)
+  app.post('/api/ai/digest', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const title = typeof body.title === 'string' ? body.title.trim().slice(0, 220) : '';
+      const url = typeof body.url === 'string' ? body.url.trim().slice(0, 500) : '';
+      const text = typeof body.text === 'string' ? body.text.trim().slice(0, 18000) : '';
+
+      if (text.length < 40) {
+        res.status(400).json({ error: 'Nội dung trang quá ngắn để tóm tắt (cần ít nhất 40 ký tự).' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Dịch vụ tóm tắt AI chưa được cấu hình khóa API trên máy chủ.',
+        });
+        return;
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'Bạn là biên tập viên tóm tắt bài viết chuyên nghiệp cho người dùng Việt Nam. Hãy tóm tắt chính xác, khách quan, ngắn gọn, hoàn toàn bằng tiếng Việt, không bịa thông tin ngoài văn bản được cung cấp.',
+        input: `Tiêu đề: ${title || 'Không rõ'}\nURL: ${url || 'Không rõ'}\n\nNội dung bài viết:\n${text}\n\nHãy trả về JSON chuẩn theo đúng schema.`,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              headline: {
+                type: 'string',
+                description: '1 câu tiêu đề tóm gọn ý chính cốt lõi nhất bằng tiếng Việt',
+              },
+              summaryBullets: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Từ 4 đến 6 gạch đầu dòng nêu các điểm quan trọng nhất bằng tiếng Việt',
+              },
+              actionItems: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Từ 2 đến 3 gợi ý ứng dụng thực tế hoặc kết luận rút ra',
+              },
+              keyTerms: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    term: { type: 'string' },
+                    explanation: { type: 'string' },
+                  },
+                  required: ['term', 'explanation'],
+                },
+                description: 'Từ 2 đến 5 thuật ngữ hoặc khái niệm quan trọng kèm giải thích ngắn',
+              },
+            },
+            required: ['headline', 'summaryBullets', 'actionItems', 'keyTerms'],
+          },
+        },
+      });
+
+      const rawOutput = interaction.output_text || '';
+      const parsed = JSON.parse(rawOutput);
+      res.json({
+        headline: typeof parsed.headline === 'string' ? parsed.headline : title || 'Bản tóm tắt bài viết',
+        summaryBullets: Array.isArray(parsed.summaryBullets) ? parsed.summaryBullets.slice(0, 8) : [],
+        actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems.slice(0, 5) : [],
+        keyTerms: Array.isArray(parsed.keyTerms) ? parsed.keyTerms.slice(0, 6) : [],
+      });
+    } catch (err) {
+      console.error('AI digest error:', err);
+      res.status(500).json({ error: 'Không thể hoàn tất tóm tắt AI vào lúc này. Vui lòng thử lại sau.' });
+    }
+  });
+
+  app.post('/api/ai/extract-vocab', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const title = typeof body.title === 'string' ? body.title.trim().slice(0, 220) : '';
+      const text = typeof body.text === 'string' ? body.text.trim().slice(0, 16000) : '';
+      const rawCount = Number(body.count);
+      const count = Number.isFinite(rawCount) ? Math.max(5, Math.min(15, Math.round(rawCount))) : 8;
+
+      if (text.length < 40) {
+        res.status(400).json({ error: 'Nội dung trang quá ngắn để trích xuất từ vựng (cần ít nhất 40 ký tự).' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Dịch vụ trích xuất Flashcards AI chưa được cấu hình khóa API trên máy chủ.',
+        });
+        return;
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'Bạn là giáo viên ngôn ngữ & chuyên gia tạo thẻ học Flashcards cho người Việt. Nếu văn bản tiếng Anh, hãy trích xuất từ vựng/cụm từ tiếng Anh đắt giá kèm phiên âm IPA, nghĩa tiếng Việt sát ngữ cảnh và câu ví dụ tiếng Anh. Nếu văn bản tiếng Việt, hãy trích xuất khái niệm/thuật ngữ chuyên môn quan trọng kèm tên tiếng Anh tương đương (ở frontEn), giải thích tiếng Việt dễ nhớ (ở backVi), phiên âm hoặc từ khóa (phonetic) và ví dụ ngắn (exampleEn).',
+        input: `Tiêu đề: ${title || 'Bài đọc'}\nHãy trích xuất chính xác ${count} thẻ học chất lượng nhất từ văn bản sau:\n\n${text}`,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    frontEn: { type: 'string', description: 'Từ vựng, cụm từ hoặc thuật ngữ chính' },
+                    backVi: { type: 'string', description: 'Nghĩa tiếng Việt rõ ràng, sát ngữ cảnh' },
+                    phonetic: { type: 'string', description: 'Phiên âm IPA (ví dụ /ˈkɒntekst/) hoặc nhãn loại từ' },
+                    exampleEn: { type: 'string', description: '1 câu ví dụ ngắn gọn minh họa cách dùng' },
+                  },
+                  required: ['frontEn', 'backVi', 'phonetic', 'exampleEn'],
+                },
+              },
+            },
+            required: ['items'],
+          },
+        },
+      });
+
+      const rawOutput = interaction.output_text || '';
+      const parsed = JSON.parse(rawOutput);
+      const rawItems: unknown[] = Array.isArray(parsed.items) ? parsed.items : [];
+      const items = rawItems
+        .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === 'object'))
+        .map((it: Record<string, unknown>) => ({
+          frontEn: String(it.frontEn || '').trim().slice(0, 120),
+          backVi: String(it.backVi || '').trim().slice(0, 220),
+          phonetic: String(it.phonetic || '').trim().slice(0, 60),
+          exampleEn: String(it.exampleEn || '').trim().slice(0, 240),
+        }))
+        .filter((it: { frontEn: string; backVi: string }) => Boolean(it.frontEn && it.backVi))
+        .slice(0, 15);
+
+      res.json({ items });
+    } catch (err) {
+      console.error('AI extract-vocab error:', err);
+      res.status(500).json({ error: 'Không thể trích xuất Flashcards lúc này. Vui lòng thử lại sau.' });
+    }
   });
 
   app.get('/api/health', (_req, res) => {

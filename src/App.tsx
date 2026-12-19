@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   Columns2,
   Copy,
   Download,
+  ExternalLink,
   EyeOff,
   Folder,
   FolderKanban,
@@ -25,6 +26,9 @@ import {
   Minus,
   Moon,
   MoreVertical,
+  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Pin,
   Plus,
@@ -32,6 +36,7 @@ import {
   RotateCcw,
   Route,
   Search,
+  Send,
   Share2,
   Shield,
   ShieldCheck,
@@ -96,16 +101,9 @@ import {
 import { useCloudSync } from './hooks/useCloudSync';
 import { WebViewport } from './components/WebViewport';
 import { SidePanels } from './components/SidePanels';
-import { CommandPalette } from './components/CommandPalette';
 import { SiteFavicon } from './components/SiteFavicon';
 import { ImixLogo, IMIX_AVATAR_URL } from './components/ImixLogo';
-import { PipPlayerOverlay } from './components/PipPlayerOverlay';
-import { PinLockOverlay } from './components/PinLockOverlay';
 import { InstallAppButton, OfflineIndicator } from './components/InstallAppModal';
-import { DownloadTray } from './components/DownloadTray';
-import { ScreenshotModal } from './components/ScreenshotModal';
-import { QuickTranslateModal } from './components/QuickTranslateModal';
-import { FlashcardsModal } from './components/FlashcardsModal';
 import {
   SelectionSmartPopup,
   type TextSelectionPayload,
@@ -141,9 +139,6 @@ import {
   saveFocusShield,
   type FocusShieldConfig,
 } from './lib/focusShield';
-import { PageExtractorModal } from './components/PageExtractorModal';
-import { MorningBriefingModal } from './components/MorningBriefingModal';
-import { ScreenTimeModal } from './components/ScreenTimeModal';
 import {
   addScreenTimeSeconds,
   classifyDomain,
@@ -153,7 +148,6 @@ import {
   saveScreenTime,
   type ScreenTimeStore,
 } from './lib/screenTime';
-import { AutofillVaultModal } from './components/AutofillVaultModal';
 import {
   formatInvoiceBlock,
   loadAutofillProfiles,
@@ -168,8 +162,6 @@ import {
   type GestureActionId,
 } from './lib/mouseGestures';
 import type { MediaControlPayload } from './components/MiniToolsPanel';
-import { ProfileHubPopover } from './components/ProfileHubPopover';
-import { BrowserMenuPopover } from './components/BrowserMenuPopover';
 import {
   BrowserSettingsView,
   type SearchEngineId,
@@ -180,18 +172,115 @@ import {
   buildTaskbarBadgeDataUrl,
   WindowLabelPopover,
 } from './components/WindowLabelPopover';
-import { MediaDownloaderPopover } from './components/MediaDownloaderPopover';
-import { LittlePreviewModal } from './components/LittlePreviewModal';
-import { SnippetsVaultModal } from './components/SnippetsVaultModal';
-import { DropShelfModal } from './components/DropShelfModal';
-import { QuickQrModal } from './components/QuickQrModal';
-import { BossKeyOverlay } from './components/BossKeyOverlay';
-import { PageToolsPopover, type AutoRefreshConfig } from './components/PageToolsPopover';
-import { TempMailModal } from './components/TempMailModal';
-import { TabPackModal } from './components/TabPackModal';
-import { TabSearchPopover } from './components/TabSearchPopover';
-import { DemoPrivacyOverlay } from './components/DemoPrivacyOverlay';
-import { LandingPage } from './components/LandingPage';
+import type { AutoRefreshConfig } from './components/PageToolsPopover';
+import {
+  deleteOfflineArticle,
+  listOfflineArticles,
+  saveOfflineArticle,
+  stripHtmlToCleanText,
+  type OfflineArticle,
+} from './lib/offlineVault';
+import {
+  addDomainZapperRule,
+  clearDomainZapperRules,
+  getDomainZapperRules,
+  undoLastDomainZapperRule,
+} from './lib/elementZapper';
+import {
+  createListenQueueItem,
+  loadListenQueue,
+  saveListenQueue,
+  type ListenQueueItem,
+} from './lib/listenQueue';
+
+// Code-split on-demand modals, drawers, and secondary views for instant browser startup
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const PipPlayerOverlay = lazy(() =>
+  import('./components/PipPlayerOverlay').then((m) => ({ default: m.PipPlayerOverlay }))
+);
+const PinLockOverlay = lazy(() =>
+  import('./components/PinLockOverlay').then((m) => ({ default: m.PinLockOverlay }))
+);
+const DownloadTray = lazy(() =>
+  import('./components/DownloadTray').then((m) => ({ default: m.DownloadTray }))
+);
+const ScreenshotModal = lazy(() =>
+  import('./components/ScreenshotModal').then((m) => ({ default: m.ScreenshotModal }))
+);
+const QuickTranslateModal = lazy(() =>
+  import('./components/QuickTranslateModal').then((m) => ({ default: m.QuickTranslateModal }))
+);
+const FlashcardsModal = lazy(() =>
+  import('./components/FlashcardsModal').then((m) => ({ default: m.FlashcardsModal }))
+);
+const PageExtractorModal = lazy(() =>
+  import('./components/PageExtractorModal').then((m) => ({ default: m.PageExtractorModal }))
+);
+const MorningBriefingModal = lazy(() =>
+  import('./components/MorningBriefingModal').then((m) => ({ default: m.MorningBriefingModal }))
+);
+const ScreenTimeModal = lazy(() =>
+  import('./components/ScreenTimeModal').then((m) => ({ default: m.ScreenTimeModal }))
+);
+const AutofillVaultModal = lazy(() =>
+  import('./components/AutofillVaultModal').then((m) => ({ default: m.AutofillVaultModal }))
+);
+const ProfileHubPopover = lazy(() =>
+  import('./components/ProfileHubPopover').then((m) => ({ default: m.ProfileHubPopover }))
+);
+const BrowserMenuPopover = lazy(() =>
+  import('./components/BrowserMenuPopover').then((m) => ({ default: m.BrowserMenuPopover }))
+);
+const MediaDownloaderPopover = lazy(() =>
+  import('./components/MediaDownloaderPopover').then((m) => ({ default: m.MediaDownloaderPopover }))
+);
+const LittlePreviewModal = lazy(() =>
+  import('./components/LittlePreviewModal').then((m) => ({ default: m.LittlePreviewModal }))
+);
+const SnippetsVaultModal = lazy(() =>
+  import('./components/SnippetsVaultModal').then((m) => ({ default: m.SnippetsVaultModal }))
+);
+const DropShelfModal = lazy(() =>
+  import('./components/DropShelfModal').then((m) => ({ default: m.DropShelfModal }))
+);
+const QuickQrModal = lazy(() =>
+  import('./components/QuickQrModal').then((m) => ({ default: m.QuickQrModal }))
+);
+const BossKeyOverlay = lazy(() =>
+  import('./components/BossKeyOverlay').then((m) => ({ default: m.BossKeyOverlay }))
+);
+const PageToolsPopover = lazy(() =>
+  import('./components/PageToolsPopover').then((m) => ({ default: m.PageToolsPopover }))
+);
+const TempMailModal = lazy(() =>
+  import('./components/TempMailModal').then((m) => ({ default: m.TempMailModal }))
+);
+const TabPackModal = lazy(() =>
+  import('./components/TabPackModal').then((m) => ({ default: m.TabPackModal }))
+);
+const TabSearchPopover = lazy(() =>
+  import('./components/TabSearchPopover').then((m) => ({ default: m.TabSearchPopover }))
+);
+const DemoPrivacyOverlay = lazy(() =>
+  import('./components/DemoPrivacyOverlay').then((m) => ({ default: m.DemoPrivacyOverlay }))
+);
+const LandingPage = lazy(() =>
+  import('./components/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const OfflineVaultModal = lazy(() =>
+  import('./components/OfflineVaultModal').then((m) => ({ default: m.OfflineVaultModal }))
+);
+const AiDigestModal = lazy(() =>
+  import('./components/AiDigestModal').then((m) => ({ default: m.AiDigestModal }))
+);
+const SendTabPopover = lazy(() =>
+  import('./components/SendTabPopover').then((m) => ({ default: m.SendTabPopover }))
+);
+const ListenQueueBar = lazy(() =>
+  import('./components/ListenQueueBar').then((m) => ({ default: m.ListenQueueBar }))
+);
 import {
   type BrowserProfile,
   type ProfileProxyConfig,
@@ -635,6 +724,109 @@ export default function App() {
       return [];
     }
   });
+
+  // Upgrade v2.3 states: Vertical Tabs Collapse, Offline Vault, Element Zapper, AI Digest, Send Tab, Listen Queue
+  const [verticalSidebarCollapsed, setVerticalSidebarCollapsed] = useState(false);
+  const [offlineVaultOpen, setOfflineVaultOpen] = useState(false);
+  const [offlineArticles, setOfflineArticles] = useState<OfflineArticle[]>([]);
+  const [savingOffline, setSavingOffline] = useState(false);
+  const [zapperActive, setZapperActive] = useState(false);
+  const [zapperRevision, setZapperRevision] = useState(0);
+  const [aiDigestOpen, setAiDigestOpen] = useState(false);
+  const [aiDigestTab, setAiDigestTab] = useState<'digest' | 'vocab'>('digest');
+  const [aiDigestText, setAiDigestText] = useState('');
+  const [sendTabOpen, setSendTabOpen] = useState(false);
+  const [listenQueue, setListenQueue] = useState<ListenQueueItem[]>(() => loadListenQueue());
+
+  useEffect(() => {
+    void listOfflineArticles().then(setOfflineArticles);
+  }, []);
+
+  useEffect(() => {
+    saveListenQueue(listenQueue);
+  }, [listenQueue]);
+
+  // 2-Way Cloud Sync Merge (One-way cloud -> local merge on login/updates; never writes inside listener)
+  useEffect(() => {
+    if (!cloud.user || cloud.workspaceRecords.length === 0) return;
+
+    const remoteCards = cloud.workspaceRecords.filter((r) => r.kind === 'flashcard');
+    if (remoteCards.length > 0) {
+      setFlashcards((prev) => {
+        const map = new Map(prev.map((c) => [c.id, c]));
+        let changed = false;
+        for (const rec of remoteCards) {
+          const meta = (rec.meta || {}) as Record<string, unknown>;
+          const existing = map.get(rec.id);
+          if (!existing || rec.updatedAtMs > (existing.createdAtMs || 0)) {
+            map.set(rec.id, {
+              id: rec.id,
+              frontEn: rec.title,
+              backVi: rec.subtitle || existing?.backVi || '',
+              phonetic: typeof meta.phonetic === 'string' ? meta.phonetic : existing?.phonetic,
+              exampleEn: rec.body || existing?.exampleEn,
+              deck: (typeof meta.deck === 'string' ? meta.deck : existing?.deck || 'Từ web') as FlashcardDeck,
+              sourceUrl: typeof meta.sourceUrl === 'string' ? meta.sourceUrl : existing?.sourceUrl,
+              box: existing?.box ?? 0,
+              intervalDays: existing?.intervalDays ?? 0,
+              nextReviewAtMs: existing?.nextReviewAtMs ?? Date.now(),
+              reviewCount: existing?.reviewCount ?? 0,
+              createdAtMs: rec.updatedAtMs || rec.createdAtMs || Date.now(),
+            });
+            changed = true;
+          }
+        }
+        return changed ? Array.from(map.values()).sort((a, b) => b.createdAtMs - a.createdAtMs) : prev;
+      });
+    }
+
+    const remoteNotes = cloud.workspaceRecords.filter((r) => r.kind === 'note');
+    if (remoteNotes.length > 0) {
+      setNotes((prev) => {
+        const map = new Map(prev.map((n) => [n.id, n]));
+        let changed = false;
+        for (const rec of remoteNotes) {
+          const meta = (rec.meta || {}) as Record<string, unknown>;
+          const existing = map.get(rec.id);
+          if (!existing || rec.updatedAtMs > existing.updatedAtMs) {
+            map.set(rec.id, {
+              id: rec.id,
+              title: rec.title,
+              content: rec.body || '',
+              sourceUrl: typeof meta.sourceUrl === 'string' ? meta.sourceUrl : undefined,
+              sourceTitle: typeof meta.sourceTitle === 'string' ? meta.sourceTitle : undefined,
+              updatedAtMs: rec.updatedAtMs || Date.now(),
+            });
+            changed = true;
+          }
+        }
+        return changed ? Array.from(map.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs) : prev;
+      });
+    }
+
+    const remoteAutofills = cloud.workspaceRecords.filter((r) => r.kind === 'autofill');
+    if (remoteAutofills.length > 0) {
+      setAutofillProfiles((prev) => {
+        const map = new Map(prev.map((p) => [p.id, p]));
+        let changed = false;
+        for (const rec of remoteAutofills) {
+          if (!rec.body) continue;
+          try {
+            const parsed = JSON.parse(rec.body) as AutofillProfile;
+            if (parsed && typeof parsed.id === 'string' && typeof parsed.label === 'string') {
+              if (!map.has(parsed.id)) {
+                map.set(parsed.id, parsed);
+                changed = true;
+              }
+            }
+          } catch {
+            // ignore malformed JSON
+          }
+        }
+        return changed ? Array.from(map.values()) : prev;
+      });
+    }
+  }, [cloud.user, cloud.workspaceRecords]);
 
   const [highlights, setHighlights] = useState<WebHighlight[]>(() => {
     try {
@@ -3010,24 +3202,44 @@ export default function App() {
 
   const addQuickNote = useCallback(
     (input: { title: string; content: string; sourceUrl?: string; sourceTitle?: string }) => {
+      const id = createSafeId('note');
+      const nowMs = Date.now();
       setNotes((prev) => [
         {
-          id: createSafeId('note'),
+          id,
           title: input.title,
           content: input.content,
           sourceUrl: input.sourceUrl,
           sourceTitle: input.sourceTitle,
-          updatedAtMs: Date.now(),
+          updatedAtMs: nowMs,
         },
         ...prev,
       ]);
+      if (cloud.user) {
+        void cloud.syncWorkspaceRecord({
+          id,
+          kind: 'note',
+          title: input.title || 'Ghi chú nhanh',
+          body: input.content,
+          meta: {
+            ...(input.sourceUrl ? { sourceUrl: input.sourceUrl.slice(0, 400) } : {}),
+            ...(input.sourceTitle ? { sourceTitle: input.sourceTitle.slice(0, 160) } : {}),
+          },
+        });
+      }
     },
-    []
+    [cloud]
   );
 
-  const deleteQuickNote = useCallback((id: string) => {
-    setNotes((prev) => prev.filter((n) => n.id !== id));
-  }, []);
+  const deleteQuickNote = useCallback(
+    (id: string) => {
+      setNotes((prev) => prev.filter((n) => n.id !== id));
+      if (cloud.user) {
+        void cloud.deleteWorkspaceRecord(id);
+      }
+    },
+    [cloud]
+  );
 
   // Back / Forward / Reload
   const canGoBack = activeTab.historyIndex > 0;
@@ -3185,14 +3397,29 @@ export default function App() {
         const exists = prev.some((p) => p.id === profile.id);
         return exists ? prev.map((p) => (p.id === profile.id ? profile : p)) : [profile, ...prev];
       });
+      if (cloud.user) {
+        void cloud.syncWorkspaceRecord({
+          id: profile.id,
+          kind: 'autofill',
+          title: profile.label,
+          subtitle: profile.type,
+          body: JSON.stringify(profile),
+        });
+      }
       showQuickToast(`Đã lưu hồ sơ "${profile.label}"`);
     },
-    [showQuickToast]
+    [showQuickToast, cloud]
   );
 
-  const handleDeleteAutofillProfile = useCallback((id: string) => {
-    setAutofillProfiles((prev) => prev.filter((p) => p.id !== id));
-  }, []);
+  const handleDeleteAutofillProfile = useCallback(
+    (id: string) => {
+      setAutofillProfiles((prev) => prev.filter((p) => p.id !== id));
+      if (cloud.user) {
+        void cloud.deleteWorkspaceRecord(id);
+      }
+    },
+    [cloud]
+  );
 
   const handleAutoFillPage = useCallback(
     (profile: AutofillProfile) => {
@@ -3321,12 +3548,14 @@ export default function App() {
       const en = input.frontEn.trim();
       const vi = input.backVi.trim();
       if (!en || !vi) return;
+      const newId = createSafeId('fc');
+      let insertedCard: FlashcardItem | null = null;
       setFlashcards((prev) => {
         if (prev.some((c) => c.frontEn.toLowerCase() === en.toLowerCase())) {
           return prev;
         }
         const nextCard: FlashcardItem = {
-          id: createSafeId('fc'),
+          id: newId,
           frontEn: en,
           backVi: vi,
           phonetic: input.phonetic,
@@ -3339,11 +3568,27 @@ export default function App() {
           reviewCount: 0,
           createdAtMs: Date.now(),
         };
+        insertedCard = nextCard;
         return [nextCard, ...prev];
       });
+      if (cloud.user && insertedCard) {
+        const cardToSync = insertedCard as FlashcardItem;
+        void cloud.syncWorkspaceRecord({
+          id: cardToSync.id,
+          kind: 'flashcard',
+          title: cardToSync.frontEn,
+          subtitle: cardToSync.backVi,
+          body: cardToSync.exampleEn || '',
+          meta: {
+            deck: cardToSync.deck,
+            ...(cardToSync.phonetic ? { phonetic: cardToSync.phonetic } : {}),
+            ...(cardToSync.sourceUrl ? { sourceUrl: cardToSync.sourceUrl.slice(0, 400) } : {}),
+          },
+        });
+      }
       showQuickToast(`Đã lưu thẻ Flashcard: "${en}"`);
     },
-    [showQuickToast]
+    [showQuickToast, cloud]
   );
 
   const handleRateFlashcard = useCallback((id: string, rating: FlashcardRating) => {
@@ -3356,10 +3601,11 @@ export default function App() {
       id: string,
       patch: Partial<Pick<FlashcardItem, 'frontEn' | 'backVi' | 'phonetic' | 'exampleEn' | 'deck'>>
     ) => {
+      let updatedCard: FlashcardItem | null = null;
       setFlashcards((prev) =>
         prev.map((c) => {
           if (c.id !== id) return c;
-          return {
+          updatedCard = {
             ...c,
             frontEn: patch.frontEn !== undefined ? patch.frontEn.trim() || c.frontEn : c.frontEn,
             backVi: patch.backVi !== undefined ? patch.backVi.trim() || c.backVi : c.backVi,
@@ -3367,20 +3613,214 @@ export default function App() {
             exampleEn: patch.exampleEn,
             deck: patch.deck || c.deck,
           };
+          return updatedCard;
         })
       );
+      if (cloud.user && updatedCard) {
+        const cSync = updatedCard as FlashcardItem;
+        void cloud.syncWorkspaceRecord({
+          id: cSync.id,
+          kind: 'flashcard',
+          title: cSync.frontEn,
+          subtitle: cSync.backVi,
+          body: cSync.exampleEn || '',
+          meta: {
+            deck: cSync.deck,
+            ...(cSync.phonetic ? { phonetic: cSync.phonetic } : {}),
+          },
+        });
+      }
       showQuickToast('Đã cập nhật thẻ Flashcard');
     },
-    [showQuickToast]
+    [showQuickToast, cloud]
   );
 
   const handleDeleteFlashcard = useCallback(
     (id: string) => {
       setFlashcards((prev) => prev.filter((c) => c.id !== id));
+      if (cloud.user) {
+        void cloud.deleteWorkspaceRecord(id);
+      }
       showQuickToast('Đã xóa thẻ Flashcard');
+    },
+    [showQuickToast, cloud]
+  );
+
+  // Extract plain article text for Offline Vault, AI Digest/Vocab, and Continuous Listen Queue
+  const extractActivePageText = useCallback(async (): Promise<{ text: string; html: string; title: string }> => {
+    const page = activeTab.pageContent;
+    if (page) {
+      const blocksText = (page.readerBlocks || [])
+        .map((b) => [b.text, ...(b.items || [])].filter(Boolean).join('. '))
+        .filter(Boolean)
+        .join('\n\n');
+      const fallbackText = blocksText.length > 80 ? blocksText : stripHtmlToCleanText(page.sanitizedHtml || '');
+      if (fallbackText.length > 40) {
+        return {
+          text: fallbackText,
+          html: page.sanitizedHtml || '',
+          title: page.title || activeTab.title || activeTab.url,
+        };
+      }
+    }
+    if (/^https?:\/\//i.test(activeTab.url)) {
+      try {
+        const fetched = await fetchPageDeduplicated(activeTab.url, {
+          adBlockLevel: settings.adBlockLevel,
+          httpsOnly: settings.httpsOnly,
+          antiFingerprint: Boolean(settings.antiFingerprint),
+          liteMode: Boolean(settings.liteMode),
+        });
+        const blocksText = (fetched.readerBlocks || [])
+          .map((b) => [b.text, ...(b.items || [])].filter(Boolean).join('. '))
+          .filter(Boolean)
+          .join('\n\n');
+        const text = blocksText.length > 80 ? blocksText : stripHtmlToCleanText(fetched.sanitizedHtml || '');
+        return {
+          text,
+          html: fetched.sanitizedHtml || '',
+          title: fetched.title || activeTab.title || activeTab.url,
+        };
+      } catch {
+        // fallback empty
+      }
+    }
+    return { text: '', html: '', title: activeTab.title || '' };
+  }, [
+    activeTab.pageContent,
+    activeTab.title,
+    activeTab.url,
+    settings.adBlockLevel,
+    settings.httpsOnly,
+    settings.antiFingerprint,
+    settings.liteMode,
+  ]);
+
+  const handleOpenAiDigest = useCallback(
+    async (tab: 'digest' | 'vocab' = 'digest') => {
+      if (!/^https?:\/\//i.test(activeTab.url)) {
+        showQuickToast('Hãy mở một bài báo hoặc trang web trước khi dùng Tóm tắt AI');
+        return;
+      }
+      setAiDigestTab(tab);
+      setAiDigestOpen(true);
+      const { text } = await extractActivePageText();
+      setAiDigestText(text);
+    },
+    [activeTab.url, extractActivePageText, showQuickToast]
+  );
+
+  const handleSaveCurrentPageOffline = useCallback(async () => {
+    if (!/^https?:\/\//i.test(activeTab.url)) {
+      showQuickToast('Hãy mở một trang web để lưu vào Kho Đọc Offline');
+      return;
+    }
+    setSavingOffline(true);
+    try {
+      const { text, html, title } = await extractActivePageText();
+      if (!text || text.length < 30) {
+        showQuickToast('Không trích xuất được nội dung văn bản từ trang này');
+        return;
+      }
+      const saved = await saveOfflineArticle({
+        url: activeTab.url,
+        title,
+        htmlContent: html,
+        textContent: text,
+      });
+      setOfflineArticles((prev) => [saved, ...prev.filter((a) => a.id !== saved.id)]);
+      showQuickToast(`Đã lưu "${saved.title}" vào Kho Đọc Offline`);
+    } catch {
+      showQuickToast('Không thể lưu bài viết offline lúc này');
+    } finally {
+      setSavingOffline(false);
+    }
+  }, [activeTab.url, extractActivePageText, showQuickToast]);
+
+  const handleDeleteOfflineArticle = useCallback(
+    async (id: string) => {
+      await deleteOfflineArticle(id);
+      setOfflineArticles((prev) => prev.filter((a) => a.id !== id));
+      showQuickToast('Đã xóa bài viết khỏi Kho Offline');
     },
     [showQuickToast]
   );
+
+  const activeZapperRules = useMemo(() => {
+    void zapperRevision;
+    return /^https?:\/\//i.test(activeTab.url) ? getDomainZapperRules(activeTab.url) : [];
+  }, [activeTab.url, zapperRevision]);
+
+  useEffect(() => {
+    setZapperActive(false);
+  }, [activeTab.id, activeTab.url]);
+
+  const handleToggleElementZapper = useCallback(() => {
+    if (!/^https?:\/\//i.test(activeTab.url)) {
+      showQuickToast('Hãy mở một trang web trước khi dùng Xóa rác (Zapper)');
+      return;
+    }
+    if (!zapperActive && activeTab.renderMode !== 'clean') {
+      toggleRenderMode(activeTab.id, 'clean');
+    }
+    setZapperActive((prev) => {
+      const next = !prev;
+      showQuickToast(
+        next
+          ? 'Đã bật Chế độ Xóa rác (Zapper) — Bấm vào banner/popup muốn ẩn'
+          : 'Đã thoát Chế độ Xóa rác (Zapper)'
+      );
+      return next;
+    });
+  }, [activeTab.id, activeTab.renderMode, activeTab.url, zapperActive, toggleRenderMode, showQuickToast]);
+
+  const handleZappedSelector = useCallback(
+    (selector: string) => {
+      if (!/^https?:\/\//i.test(activeTab.url)) return;
+      addDomainZapperRule(activeTab.url, selector);
+      setZapperRevision((v) => v + 1);
+      showQuickToast('Đã ẩn vĩnh viễn phần tử rác trên trang này');
+    },
+    [activeTab.url, showQuickToast]
+  );
+
+  const handleUndoZapper = useCallback(() => {
+    if (!/^https?:\/\//i.test(activeTab.url)) return;
+    undoLastDomainZapperRule(activeTab.url);
+    setZapperRevision((v) => v + 1);
+    showQuickToast('Đã hoàn tác 1 quy tắc ẩn');
+  }, [activeTab.url, showQuickToast]);
+
+  const handleClearZapper = useCallback(() => {
+    if (!/^https?:\/\//i.test(activeTab.url)) return;
+    clearDomainZapperRules(activeTab.url);
+    setZapperRevision((v) => v + 1);
+    showQuickToast('Đã khôi phục toàn bộ phần tử ẩn trên tên miền này');
+  }, [activeTab.url, showQuickToast]);
+
+  const handleAddToListenQueueRaw = useCallback(
+    (title: string, url: string, text: string) => {
+      const item = createListenQueueItem({ title, url, text });
+      if (!item) {
+        showQuickToast('Nội dung quá ngắn để thêm vào Hàng chờ nghe');
+        return;
+      }
+      setListenQueue((prev) => [...prev, item]);
+      showQuickToast(`Đã thêm "${item.title}" vào Hàng chờ nghe`);
+    },
+    [showQuickToast]
+  );
+
+  const handleAddCurrentPageToListenQueue = useCallback(async () => {
+    const { text, title } = await extractActivePageText();
+    handleAddToListenQueueRaw(title || activeTab.title, activeTab.url, text);
+  }, [extractActivePageText, handleAddToListenQueueRaw, activeTab.title, activeTab.url]);
+
+  const isDarkUi =
+    settings.theme === 'dark' ||
+    (settings.theme === 'system' &&
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches));
 
   const handleCloseAllTabsInMode = useCallback(
     (incognito: boolean) => {
@@ -4488,6 +4928,15 @@ export default function App() {
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
 
+              <button
+                type="button"
+                onClick={() => cloud.updateSettings({ tabLayout: 'vertical' })}
+                title="Chuyển sang thanh Tab dọc bên trái (Kiểu Arc / Edge)"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors shrink-0"
+              >
+                <PanelLeft className="w-3.5 h-3.5" />
+              </button>
+
               {workspaceTabs.filter((t) => t.url.startsWith('http')).length >= 2 && (
                 <button
                   type="button"
@@ -5302,58 +5751,106 @@ export default function App() {
           </button>
         )}
 
-        {/* Vertical Tab Sidebar (when tabLayout === 'vertical') */}
+        {/* Vertical Tab Sidebar (Arc/Edge Style — Collapsible Expanded vs Icon-Only) */}
         {!focusMode && settings.tabLayout === 'vertical' && (
-          <aside className={`w-60 shrink-0 border-r flex flex-col p-2.5 gap-3 ${chromeTopClass}`}>
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-1.5">
-                <ImixLogo className="w-5 h-5" />
-                <span className="font-display text-sm font-bold tracking-tight">{BRAND_NAME}</span>
-              </div>
-              <div className="flex items-center gap-1">
+          <aside
+            className={`${
+              verticalSidebarCollapsed ? 'w-16 items-center px-1.5' : 'w-60 px-2.5'
+            } shrink-0 border-r flex flex-col py-2.5 gap-2.5 transition-all duration-150 ${chromeTopClass}`}
+          >
+            <div className={`flex items-center ${verticalSidebarCollapsed ? 'flex-col gap-1.5' : 'justify-between px-1'} w-full`}>
+              <button
+                type="button"
+                onClick={handleOpenLanding}
+                title="Trang giới thiệu iMix Browser"
+                className="flex items-center gap-1.5 rounded-lg p-1 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+              >
+                <ImixLogo className="w-5 h-5 shrink-0" />
+                {!verticalSidebarCollapsed && (
+                  <span className="font-display text-sm font-bold tracking-tight">{BRAND_NAME}</span>
+                )}
+              </button>
+              <div className={`flex items-center ${verticalSidebarCollapsed ? 'flex-col gap-1' : 'gap-0.5'}`}>
+                <button
+                  type="button"
+                  onClick={() => setVerticalSidebarCollapsed((v) => !v)}
+                  title={verticalSidebarCollapsed ? 'Mở rộng thanh Tab dọc' : 'Thu gọn thành dải icon'}
+                  className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                >
+                  {verticalSidebarCollapsed ? (
+                    <PanelLeftOpen className="w-3.5 h-3.5" />
+                  ) : (
+                    <PanelLeftClose className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cloud.updateSettings({ tabLayout: 'horizontal' })}
+                  title="Chuyển về thanh Tab ngang ở trên"
+                  className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-500 hover:text-sky-500"
+                >
+                  <PanelLeft className="w-3.5 h-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={() => createNewTab(false)}
-                  title="Tab mới"
+                  title="Tab mới (Ctrl+T)"
                   className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => createNewTab(true)}
-                  title="Tab Ẩn danh mới"
-                  className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-violet-500"
-                >
-                  <EyeOff className="w-3.5 h-3.5" />
-                </button>
+                {!verticalSidebarCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => createNewTab(true)}
+                    title="Tab Ẩn danh mới"
+                    className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-violet-500"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900">
-              {WORKSPACES.map((ws) => (
+            {!verticalSidebarCollapsed && (
+              <>
                 <button
-                  key={ws.id}
                   type="button"
-                  onClick={() => switchWorkspace(ws.id)}
-                  className={`py-1 rounded-md text-[11px] font-medium transition-colors ${
-                    workspaceId === ws.id
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
+                  onClick={() => setTabSearchOpen(true)}
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-slate-200/60 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 transition-colors"
                 >
-                  {ws.label}
+                  <Search className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate flex-1 text-left">Tìm tab nhanh...</span>
+                  <span className="text-[10px] font-mono opacity-70">{workspaceTabs.length}</span>
                 </button>
-              ))}
-            </div>
 
-            <div className="flex-1 overflow-y-auto space-y-1">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900">
+                  {WORKSPACES.map((ws) => (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => switchWorkspace(ws.id)}
+                      className={`py-1 rounded-md text-[11px] font-medium transition-colors ${
+                        workspaceId === ws.id
+                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {ws.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            <div className="flex-1 w-full overflow-y-auto space-y-1">
               {sortedWorkspaceTabs.map((tab) => {
                 const isActive = tab.id === activeTab.id;
                 return (
                   <div
                     key={tab.id}
                     draggable
+                    title={demoMode && !isActive ? 'Tab riêng tư' : tab.title}
                     onDragStart={(e) => {
                       setDraggedTabId(tab.id);
                       e.dataTransfer.effectAllowed = 'move';
@@ -5381,7 +5878,9 @@ export default function App() {
                         closeTab(tab.id);
                       }
                     }}
-                    className={`group px-2.5 py-2 rounded-xl flex items-center gap-2 text-xs cursor-pointer transition-colors ${
+                    className={`group ${
+                      verticalSidebarCollapsed ? 'justify-center px-1.5 py-2' : 'px-2.5 py-2'
+                    } rounded-xl flex items-center gap-2 text-xs cursor-pointer transition-colors ${
                       dragOverTabId === tab.id ? 'ring-2 ring-sky-500/70' : ''
                     } ${
                       isActive
@@ -5398,40 +5897,44 @@ export default function App() {
                     ) : (
                       <SiteFavicon url={tab.url} explicitSrc={tab.faviconUrl} title={tab.title} size="sm" />
                     )}
-                    <span className="truncate flex-1 font-medium">
-                      {demoMode && !isActive ? 'Tab riêng tư' : tab.title}
-                    </span>
-                    {(tab.isAudible || tab.isMuted) && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleTabMute(tab.id);
-                        }}
-                        title={tab.isMuted ? 'Bật lại âm thanh tab' : 'Tắt tiếng tab này'}
-                        className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${
-                          tab.isMuted ? 'text-rose-500' : 'text-sky-500'
-                        }`}
-                      >
-                        {tab.isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                      </button>
+                    {!verticalSidebarCollapsed && (
+                      <>
+                        <span className="truncate flex-1 font-medium">
+                          {demoMode && !isActive ? 'Tab riêng tư' : tab.title}
+                        </span>
+                        {(tab.isAudible || tab.isMuted) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleTabMute(tab.id);
+                            }}
+                            title={tab.isMuted ? 'Bật lại âm thanh tab' : 'Tắt tiếng tab này'}
+                            className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${
+                              tab.isMuted ? 'text-rose-500' : 'text-sky-500'
+                            }`}
+                          >
+                            {tab.isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            closeTab(tab.id);
+                          }}
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </>
                     )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        closeTab(tab.id);
-                      }}
-                      className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
                   </div>
                 );
               })}
             </div>
 
-            {incognitoCount > 0 && (
+            {incognitoCount > 0 && !verticalSidebarCollapsed && (
               <button
                 type="button"
                 onClick={wipeIncognitoTabs}
@@ -5569,6 +6072,12 @@ export default function App() {
                 isPrimary={true}
                 zoomPercent={zoomPercent}
                 darkWeb={darkWeb}
+                zapperActive={zapperActive}
+                zapperRules={activeZapperRules}
+                onZappedSelector={handleZappedSelector}
+                onUndoZapper={handleUndoZapper}
+                onClearZapper={handleClearZapper}
+                onExitZapper={() => setZapperActive(false)}
                 findOpen={findOpen}
                 onCloseFind={() => setFindOpen(false)}
                 settings={settings}
@@ -6082,6 +6591,8 @@ export default function App() {
           );
         })()}
 
+      {/* Code-Split On-Demand Overlays & Modals */}
+      <Suspense fallback={null}>
       {/* Floating Picture-in-Picture Mini Video Player */}
       <PipPlayerOverlay
         video={pipVideo}
@@ -6522,6 +7033,22 @@ export default function App() {
           setFormDrafts([]);
           saveFormDrafts([]);
         }}
+        onOpenAiDigest={(tab) => void handleOpenAiDigest(tab)}
+        onOpenOfflineVault={() => setOfflineVaultOpen(true)}
+        onSaveCurrentOffline={() => void handleSaveCurrentPageOffline()}
+        offlineCount={offlineArticles.length}
+        onToggleElementZapper={handleToggleElementZapper}
+        zapperActive={zapperActive}
+        zapperCount={activeZapperRules.length}
+        onAddToListenQueue={() => void handleAddCurrentPageToListenQueue()}
+        listenQueueCount={listenQueue.length}
+        onOpenSendTab={() => setSendTabOpen(true)}
+        onToggleVerticalTabs={() =>
+          cloud.updateSettings({
+            tabLayout: settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical',
+          })
+        }
+        verticalTabs={settings.tabLayout === 'vertical'}
       />
 
       {/* Eye-Care Blue-Light Warm Overlay (zero-interference pointer-events-none) */}
@@ -6777,10 +7304,142 @@ export default function App() {
         </div>
       )}
 
+      {/* Offline Reading Vault Modal (IndexedDB) */}
+      <OfflineVaultModal
+        open={offlineVaultOpen}
+        isDark={isDarkUi}
+        articles={offlineArticles}
+        canSaveCurrentPage={/^https?:\/\//i.test(activeTab.url)}
+        currentPageTitle={activeTab.title}
+        savingCurrent={savingOffline}
+        onClose={() => setOfflineVaultOpen(false)}
+        onSaveCurrentPage={() => void handleSaveCurrentPageOffline()}
+        onDeleteArticle={(id) => void handleDeleteOfflineArticle(id)}
+        onOpenOriginalUrl={(url) => createNewTab(false, url)}
+        onAddToListenQueue={(article) =>
+          handleAddToListenQueueRaw(article.title, article.url, article.textContent)
+        }
+      />
+
+      {/* AI Quick Digest & 1-Click Auto-Flashcards Modal */}
+      <AiDigestModal
+        open={aiDigestOpen}
+        isDark={isDarkUi}
+        initialTab={aiDigestTab}
+        pageTitle={activeTab.title}
+        pageUrl={activeTab.url}
+        pageText={aiDigestText}
+        onClose={() => setAiDigestOpen(false)}
+        onSaveToNotes={(title, content) => {
+          addQuickNote({
+            title,
+            content,
+            sourceUrl: activeTab.url,
+            sourceTitle: activeTab.title,
+          });
+          showQuickToast('Đã lưu bản tóm tắt vào Ghi chú');
+        }}
+        onAddToListenQueue={(title, url, text) => handleAddToListenQueueRaw(title, url, text)}
+        onImportFlashcards={(items) => {
+          for (const item of items) {
+            handleAddFlashcard({
+              frontEn: item.frontEn,
+              backVi: item.backVi,
+              phonetic: item.phonetic,
+              exampleEn: item.exampleEn,
+              deck: 'Từ web',
+              sourceUrl: activeTab.url,
+            });
+          }
+          showQuickToast(`Đã nhập ${items.length} thẻ vào Flashcards`);
+        }}
+      />
+
+      {/* Send Tab to Synced Devices Popover */}
+      <SendTabPopover
+        open={sendTabOpen}
+        isDark={isDarkUi}
+        isSignedIn={Boolean(cloud.user)}
+        currentDeviceId={cloud.currentDeviceId}
+        devices={cloud.devices}
+        incomingHandoffs={cloud.incomingTabHandoffs}
+        activeTabTitle={activeTab.title}
+        activeTabUrl={activeTab.url}
+        onClose={() => setSendTabOpen(false)}
+        onSendTab={async (targetDeviceId, title, url) => {
+          const ok = await cloud.sendTabToDevice(targetDeviceId, title, url);
+          if (ok) showQuickToast('Đã gửi tab sang thiết bị đã đồng bộ');
+          return ok;
+        }}
+        onOpenIncomingTab={(item) => {
+          createNewTab(false, item.url);
+          void cloud.dismissTabHandoff(item.id);
+        }}
+        onDismissIncomingTab={(id) => void cloud.dismissTabHandoff(id)}
+        onRequestSignIn={() => setProfileHubOpen(true)}
+      />
+
+      {/* Continuous Podcast-Style Listen Queue Bar */}
+      <ListenQueueBar
+        isDark={isDarkUi}
+        items={listenQueue}
+        onRemoveItem={(id) => setListenQueue((prev) => prev.filter((item) => item.id !== id))}
+        onClearAll={() => setListenQueue([])}
+      />
+
+      {/* Incoming Tab Handoff Banner from another synced device */}
+      {!showLanding && cloud.incomingTabHandoffs.length > 0 && (
+        <div className="fixed top-24 right-4 z-[66] w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-slate-900/95 text-white border border-emerald-500/40 shadow-2xl p-3.5 backdrop-blur-md space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Send className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-emerald-400">
+                  Tab gửi từ {cloud.incomingTabHandoffs[0].fromDeviceName}
+                </p>
+                <p className="text-xs font-bold truncate">
+                  {cloud.incomingTabHandoffs[0].title}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void cloud.dismissTabHandoff(cloud.incomingTabHandoffs[0].id)}
+              className="p-1 rounded-lg text-slate-400 hover:text-white"
+              aria-label="Bỏ qua"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => void cloud.dismissTabHandoff(cloud.incomingTabHandoffs[0].id)}
+              className="px-2.5 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300"
+            >
+              Bỏ qua
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const handoff = cloud.incomingTabHandoffs[0];
+                createNewTab(false, handoff.url);
+                void cloud.dismissTabHandoff(handoff.id);
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Mở ngay
+            </button>
+          </div>
+        </div>
+      )}
+
       <OfflineIndicator />
 
       {/* Flagship Product & Download Marketing Website for iMix Browser */}
       {showLanding && <LandingPage onLaunchBrowser={handleLaunchBrowser} />}
+      </Suspense>
     </div>
   );
 }

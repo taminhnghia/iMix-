@@ -155,7 +155,7 @@ service cloud.firestore {
         data.ownerId == request.auth.uid &&
         data.ownerId == userId &&
         data.ownerId.size() <= 128 &&
-        data.kind is string && data.kind.size() <= 24 && data.kind in ['flashcard', 'note', 'snippet', 'rss', 'autofill', 'profile'] &&
+        data.kind is string && data.kind.size() <= 24 && data.kind in ['flashcard', 'note', 'snippet', 'rss', 'autofill', 'profile', 'tab_handoff'] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
         (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
         (!('body' in data) || (data.body is string && data.body.size() <= 8000)) &&

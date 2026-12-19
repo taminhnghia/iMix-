@@ -1,7 +1,7 @@
 // Instant Omnibox Intelligence: Safe Math Evaluator (zero eval), Currency & Unit Converter, & Live Search Suggest Cache
 
 export interface OmniboxInstantAnswer {
-  kind: 'math' | 'currency' | 'unit';
+  kind: 'math' | 'currency' | 'unit' | 'time';
   expression: string;
   result: string;
   copyValue: string;
@@ -45,6 +45,32 @@ const WEIGHT_TO_G: Record<string, { factor: number; label: string }> = {
   oz: { factor: 28.3495, label: 'oz' },
 };
 
+const DATA_TO_BYTES: Record<string, { factor: number; label: string }> = {
+  b: { factor: 1, label: 'B' },
+  byte: { factor: 1, label: 'B' },
+  kb: { factor: 1024, label: 'KB' },
+  mb: { factor: 1024 ** 2, label: 'MB' },
+  gb: { factor: 1024 ** 3, label: 'GB' },
+  tb: { factor: 1024 ** 4, label: 'TB' },
+};
+
+const WORLD_TIME_CITIES: Array<{ aliases: string[]; label: string; tz: string }> = [
+  { aliases: ['tokyo', 'nhật bản', 'nhat ban', 'japan', 'osaka'], label: 'Tokyo (Nhật Bản)', tz: 'Asia/Tokyo' },
+  { aliases: ['seoul', 'hàn quốc', 'han quoc', 'korea'], label: 'Seoul (Hàn Quốc)', tz: 'Asia/Seoul' },
+  { aliases: ['singapore', 'sing'], label: 'Singapore', tz: 'Asia/Singapore' },
+  { aliases: ['bangkok', 'thái lan', 'thai lan', 'thailand'], label: 'Bangkok (Thái Lan)', tz: 'Asia/Bangkok' },
+  { aliases: ['bắc kinh', 'bac kinh', 'beijing', 'shanghai', 'trung quốc', 'trung quoc', 'china'], label: 'Bắc Kinh (Trung Quốc)', tz: 'Asia/Shanghai' },
+  { aliases: ['hà nội', 'ha noi', 'hanoi', 'việt nam', 'viet nam', 'vietnam', 'sài gòn', 'sai gon', 'hcm'], label: 'Việt Nam (GMT+7)', tz: 'Asia/Ho_Chi_Minh' },
+  { aliases: ['new york', 'nyc', 'mỹ', 'my', 'usa', 'washington'], label: 'New York (Mỹ)', tz: 'America/New_York' },
+  { aliases: ['los angeles', 'california', 'cali', 'san francisco', 'la'], label: 'Los Angeles (Mỹ)', tz: 'America/Los_Angeles' },
+  { aliases: ['london', 'anh', 'uk'], label: 'London (Anh)', tz: 'Europe/London' },
+  { aliases: ['paris', 'pháp', 'phap', 'france'], label: 'Paris (Pháp)', tz: 'Europe/Paris' },
+  { aliases: ['berlin', 'đức', 'duc', 'germany'], label: 'Berlin (Đức)', tz: 'Europe/Berlin' },
+  { aliases: ['sydney', 'úc', 'uc', 'australia', 'melbourne'], label: 'Sydney (Úc)', tz: 'Australia/Sydney' },
+  { aliases: ['dubai', 'uae'], label: 'Dubai (UAE)', tz: 'Asia/Dubai' },
+  { aliases: ['utc', 'gmt'], label: 'Giờ quốc tế (UTC)', tz: 'UTC' },
+];
+
 function formatVnNumber(val: number): string {
   if (!Number.isFinite(val)) return '';
   if (Math.abs(val) >= 1_000_000_000_000) return val.toExponential(4);
@@ -52,15 +78,45 @@ function formatVnNumber(val: number): string {
   return rounded.toLocaleString('vi-VN', { maximumFractionDigits: 4 });
 }
 
+// Parse Vietnamese shorthand numbers: "4tr8" -> 4800000, "50tr" -> 50000000, "2.5 tỷ" -> 2500000000, "350k" -> 350000
+function expandVietnameseShorthand(input: string): string {
+  return input
+    // "4tr8" or "4tr85" -> 4.8 * 1_000_000
+    .replace(/(\d+)\s*(?:tr|triệu|trieu)\s*(\d+)/gi, (_m, whole, frac) => {
+      const val = Number(`${whole}.${frac}`) * 1_000_000;
+      return String(Math.round(val));
+    })
+    // "2tỷ5" or "2ty5" -> 2.5 * 1_000_000_000
+    .replace(/(\d+)\s*(?:tỷ|ty|tỉ|ti)\s*(\d+)/gi, (_m, whole, frac) => {
+      const val = Number(`${whole}.${frac}`) * 1_000_000_000;
+      return String(Math.round(val));
+    })
+    // "2.5 tỷ" / "50tr" / "350k"
+    .replace(/(\d+(?:[.,]\d+)?)\s*(tỷ|ty|tỉ|ti|triệu|trieu|tr|k|nghìn|nghin)\b/gi, (_m, numStr, unit) => {
+      const n = Number(numStr.replace(',', '.'));
+      if (!Number.isFinite(n)) return _m;
+      const u = unit.toLowerCase();
+      if (u === 'tỷ' || u === 'ty' || u === 'tỉ' || u === 'ti') return String(Math.round(n * 1_000_000_000));
+      if (u === 'triệu' || u === 'trieu' || u === 'tr') return String(Math.round(n * 1_000_000));
+      return String(Math.round(n * 1_000));
+    });
+}
+
+function parseFlexibleNumber(raw: string): number {
+  const expanded = expandVietnameseShorthand(raw.trim()).replace(/\s+/g, '');
+  const n = Number(expanded.replace(',', '.'));
+  return Number.isFinite(n) ? n : Number.NaN;
+}
+
 // Safe recursive-descent arithmetic parser supporting +, -, *, /, ^, %, and parentheses
 function safeEvaluateMath(raw: string): number | null {
-  const expr = raw
+  const expr = expandVietnameseShorthand(raw)
     .replace(/×/g, '*')
     .replace(/÷/g, '/')
     .replace(/,/g, '')
     .replace(/\s+/g, '');
 
-  if (!expr || expr.length > 64) return null;
+  if (!expr || expr.length > 72) return null;
   // Must contain at least one operator so plain numbers don't trigger calculator
   if (!/[+\-*/^%]/.test(expr)) return null;
   if (!/^[0-9.+\-*/^()%]+$/.test(expr)) return null;
@@ -142,11 +198,51 @@ function safeEvaluateMath(raw: string): number | null {
 
 export function evaluateOmniboxInstant(rawInput: string): OmniboxInstantAnswer | null {
   const input = rawInput.trim();
-  if (!input || input.length > 80) return null;
+  if (!input || input.length > 90) return null;
   if (/^https?:\/\//i.test(input)) return null;
 
-  // 1. Currency conversion: "100 usd to vnd", "500000 vnd sang usd", "$49 to vnd"
-  const currMatch = input.match(
+  // 0. World Time query: "giờ Tokyo", "gio New York", "time in London", "mấy giờ ở Seoul"
+  const timeMatch = input.match(/^(?:mấy\s+)?(?:giờ|gio|time)(?:\s+(?:ở|o|tại|tai|in|at))?\s+(.+)$/i);
+  if (timeMatch) {
+    const cityQuery = timeMatch[1].trim().toLowerCase();
+    const matchedCity = WORLD_TIME_CITIES.find((c) =>
+      c.aliases.some((alias) => cityQuery === alias || cityQuery.includes(alias))
+    );
+    if (matchedCity) {
+      try {
+        const now = new Date();
+        const timeStr = new Intl.DateTimeFormat('vi-VN', {
+          timeZone: matchedCity.tz,
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        }).format(now);
+        const dateStr = new Intl.DateTimeFormat('vi-VN', {
+          timeZone: matchedCity.tz,
+          weekday: 'short',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        }).format(now);
+        return {
+          kind: 'time',
+          expression: `Giờ hiện tại · ${matchedCity.label}`,
+          result: timeStr,
+          copyValue: `${timeStr} (${matchedCity.label})`,
+          subtitle: `${dateStr} · Múi giờ ${matchedCity.tz} · Bấm để sao chép`,
+        };
+      } catch {
+        // Fallback if Intl timezone unavailable
+      }
+    }
+  }
+
+  // Expand Vietnamese shorthand for currency/unit/math checks ("50tr vnd to usd", "4tr8 + 350k")
+  const normalizedInput = expandVietnameseShorthand(input);
+
+  // 1. Currency conversion: "100 usd to vnd", "50tr vnd sang usd", "$49 to vnd"
+  const currMatch = normalizedInput.match(
     /^([$€])?\s*(\d+(?:[.,]\d+)?)\s*(usd|vnd|eur|gbp|jpy|krw|cny|sgd|aud|thb|đ)?\s*(?:to|sang|ra|in|=|->)\s*(usd|vnd|eur|gbp|jpy|krw|cny|sgd|aud|thb|đ)$/i
   );
   if (currMatch) {
@@ -174,7 +270,7 @@ export function evaluateOmniboxInstant(rawInput: string): OmniboxInstantAnswer |
   }
 
   // 2. Temperature conversion: "37 c to f", "98.6 f sang c"
-  const tempMatch = input.match(/^(-?\d+(?:[.,]\d+)?)\s*°?([cf])\s*(?:to|sang|ra|in|=|->)\s*°?([cf])$/i);
+  const tempMatch = normalizedInput.match(/^(-?\d+(?:[.,]\d+)?)\s*°?([cf])\s*(?:to|sang|ra|in|=|->)\s*°?([cf])$/i);
   if (tempMatch) {
     const val = Number(tempMatch[1].replace(',', '.'));
     const from = tempMatch[2].toLowerCase();
@@ -192,8 +288,28 @@ export function evaluateOmniboxInstant(rawInput: string): OmniboxInstantAnswer |
     }
   }
 
-  // 3. Length & Weight conversion: "5 km to m", "70 kg sang lb"
-  const unitMatch = input.match(
+  // 3. Data size conversion: "512 mb to gb", "2 tb sang gb", "4096 kb ra mb"
+  const dataMatch = normalizedInput.match(
+    /^(\d+(?:[.,]\d+)?)\s*(b|byte|kb|mb|gb|tb)\s*(?:to|sang|ra|in|=|->)\s*(b|byte|kb|mb|gb|tb)$/i
+  );
+  if (dataMatch) {
+    const amount = Number(dataMatch[1].replace(',', '.'));
+    const from = dataMatch[2].toLowerCase();
+    const to = dataMatch[3].toLowerCase();
+    if (Number.isFinite(amount) && from !== to && DATA_TO_BYTES[from] && DATA_TO_BYTES[to]) {
+      const res = (amount * DATA_TO_BYTES[from].factor) / DATA_TO_BYTES[to].factor;
+      return {
+        kind: 'unit',
+        expression: `${formatVnNumber(amount)} ${DATA_TO_BYTES[from].label} → ${DATA_TO_BYTES[to].label}`,
+        result: `${formatVnNumber(res)} ${DATA_TO_BYTES[to].label}`,
+        copyValue: String(Math.round(res * 10000) / 10000),
+        subtitle: 'Đổi dung lượng dữ liệu (1024) · Bấm để sao chép',
+      };
+    }
+  }
+
+  // 4. Length & Weight conversion: "5 km to m", "70 kg sang lb"
+  const unitMatch = normalizedInput.match(
     /^(\d+(?:[.,]\d+)?)\s*(mm|cm|m|km|in|inch|ft|mi|mile|mg|g|kg|lb|lbs|oz)\s*(?:to|sang|ra|in|=|->)\s*(mm|cm|m|km|in|inch|ft|mi|mile|mg|g|kg|lb|lbs|oz)$/i
   );
   if (unitMatch) {
@@ -224,11 +340,11 @@ export function evaluateOmniboxInstant(rawInput: string): OmniboxInstantAnswer |
     }
   }
 
-  // 4. Instant Percentage phrase: "15% of 800000" or "20% của 500000"
-  const pctMatch = input.match(/^(\d+(?:[.,]\d+)?)\s*%\s*(?:of|của)\s*(\d+(?:[.,]\d+)?)$/i);
+  // 5. Instant Percentage phrase: "15% of 4tr8" or "20% của 50tr"
+  const pctMatch = input.match(/^(\d+(?:[.,]\d+)?)\s*%\s*(?:of|của|cua)\s*(.+)$/i);
   if (pctMatch) {
     const pct = Number(pctMatch[1].replace(',', '.'));
-    const base = Number(pctMatch[2].replace(',', '.'));
+    const base = parseFlexibleNumber(pctMatch[2]);
     if (Number.isFinite(pct) && Number.isFinite(base)) {
       const res = (pct / 100) * base;
       return {
@@ -241,7 +357,7 @@ export function evaluateOmniboxInstant(rawInput: string): OmniboxInstantAnswer |
     }
   }
 
-  // 5. General Arithmetic Calculator: "125000*12", "(45+55)/2", "2^10"
+  // 6. General Arithmetic Calculator (supports VN shorthand like "4tr8 + 350k", "50tr / 12"): "125000*12", "(45+55)/2", "2^10"
   const mathVal = safeEvaluateMath(input);
   if (mathVal !== null) {
     const formatted = formatVnNumber(mathVal);

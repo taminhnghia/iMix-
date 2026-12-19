@@ -368,7 +368,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["flashcard", "note", "snippet", "rss", "autofill", "profile"]
+          "enum": ["flashcard", "note", "snippet", "rss", "autofill", "profile", "tab_handoff"]
         },
         "title": {
           "type": "string",

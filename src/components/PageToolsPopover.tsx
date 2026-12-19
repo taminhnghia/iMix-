@@ -33,10 +33,13 @@ import {
   Radio,
   RefreshCw,
   Search,
+  Send,
+  PanelLeft,
   Sparkles,
   Sun,
   Trash2,
   Users,
+  WifiOff,
   X,
   Zap,
 } from 'lucide-react';
@@ -113,6 +116,18 @@ interface PageToolsPopoverProps {
   onPasteDraft: (text: string) => void;
   onDeleteDraft: (id: string) => void;
   onClearDrafts: () => void;
+  onOpenAiDigest?: (tab?: 'digest' | 'vocab') => void;
+  onOpenOfflineVault?: () => void;
+  onSaveCurrentOffline?: () => void;
+  offlineCount?: number;
+  onToggleElementZapper?: () => void;
+  zapperActive?: boolean;
+  zapperCount?: number;
+  onAddToListenQueue?: () => void;
+  listenQueueCount?: number;
+  onOpenSendTab?: () => void;
+  onToggleVerticalTabs?: () => void;
+  verticalTabs?: boolean;
 }
 
 const INTERVAL_OPTIONS: Array<{ sec: number; label: string }> = [
@@ -202,6 +217,18 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
   onPasteDraft,
   onDeleteDraft,
   onClearDrafts,
+  onOpenAiDigest,
+  onOpenOfflineVault,
+  onSaveCurrentOffline,
+  offlineCount = 0,
+  onToggleElementZapper,
+  zapperActive = false,
+  zapperCount = 0,
+  onAddToListenQueue,
+  listenQueueCount = 0,
+  onOpenSendTab,
+  onToggleVerticalTabs,
+  verticalTabs = false,
 }) => {
   const [burning, setBurning] = useState(false);
   const [copiedClean, setCopiedClean] = useState(false);
@@ -250,6 +277,87 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
 
   const quickToolsRegistry = useMemo<QuickToolDef[]>(() => {
     const list: QuickToolDef[] = [];
+    if (onOpenAiDigest) {
+      list.push({
+        id: 'ai-digest',
+        label: 'Tóm tắt nhanh AI',
+        subtitle: 'Ý chính & Tạo Flashcards',
+        keywords: 'tom tat ai digest flashcards hoc nhanh',
+        disabled: !isWeb,
+        icon: <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />,
+        onRun: () => {
+          onClose();
+          onOpenAiDigest('digest');
+        },
+      });
+    }
+    if (onOpenOfflineVault) {
+      list.push({
+        id: 'offline-vault',
+        label: `Kho Đọc Offline${offlineCount > 0 ? ` (${offlineCount})` : ''}`,
+        subtitle: 'Đọc lại không cần mạng',
+        keywords: 'offline kho doc luu trang mat mang',
+        icon: <WifiOff className="w-4 h-4 text-emerald-500 shrink-0" />,
+        onRun: () => {
+          onClose();
+          onOpenOfflineVault();
+        },
+      });
+    }
+    if (onToggleElementZapper) {
+      list.push({
+        id: 'element-zapper',
+        label: zapperActive ? 'Tắt Xóa rác (Zapper)' : 'Xóa rác trang (Zapper)',
+        subtitle: zapperCount > 0 ? `Đang ẩn ${zapperCount} mục` : 'Bấm ẩn banner/popup',
+        keywords: 'xoa rac zapper an banner popup quang cao',
+        disabled: !isWeb,
+        icon: <Zap className="w-4 h-4 text-rose-500 shrink-0" />,
+        onRun: () => {
+          onClose();
+          onToggleElementZapper();
+        },
+      });
+    }
+    if (onAddToListenQueue) {
+      list.push({
+        id: 'listen-queue',
+        label: `Nghe liên tục${listenQueueCount > 0 ? ` (${listenQueueCount})` : ''}`,
+        subtitle: 'Thêm trang vào Hàng chờ nghe',
+        keywords: 'nghe lien tuc audio podcast hang cho doc to',
+        disabled: !isWeb,
+        icon: <Headphones className="w-4 h-4 text-indigo-500 shrink-0" />,
+        onRun: () => {
+          onClose();
+          onAddToListenQueue();
+        },
+      });
+    }
+    if (onOpenSendTab) {
+      list.push({
+        id: 'send-tab',
+        label: 'Gửi Tab sang máy khác',
+        subtitle: 'Đồng bộ 1 chạm qua Cloud',
+        keywords: 'gui tab thiet bi khac handoff dien thoai may tinh',
+        icon: <Send className="w-4 h-4 text-blue-500 shrink-0" />,
+        onRun: () => {
+          onClose();
+          onOpenSendTab();
+        },
+      });
+    }
+    if (onToggleVerticalTabs) {
+      list.push({
+        id: 'vertical-tabs',
+        label: verticalTabs ? 'Đang bật Tab dọc' : 'Bật Tab dọc (Arc/Edge)',
+        subtitle: 'Chuyển thanh tab trái/trên',
+        keywords: 'tab doc vertical sidebar ben trai',
+        icon: <PanelLeft className="w-4 h-4 text-sky-500 shrink-0" />,
+        onRun: () => {
+          onClose();
+          onToggleVerticalTabs();
+        },
+      });
+    }
     if (onCaptureScreenshot) {
       list.push({
         id: 'screenshot',
@@ -513,6 +621,17 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
     onClose,
     onOpenQr,
     onTriggerBossKey,
+    onOpenAiDigest,
+    onOpenOfflineVault,
+    offlineCount,
+    onToggleElementZapper,
+    zapperActive,
+    zapperCount,
+    onAddToListenQueue,
+    listenQueueCount,
+    onOpenSendTab,
+    onToggleVerticalTabs,
+    verticalTabs,
   ]);
 
   if (!open) return null;
@@ -898,6 +1017,139 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
 
           {/* 3. Essential Fast-Browsing Actions (Clean 2-Column Grid) */}
           <div className="grid grid-cols-2 gap-1.5">
+            {onOpenAiDigest && (
+              <button
+                type="button"
+                disabled={!isWeb}
+                onClick={() => {
+                  onClose();
+                  onOpenAiDigest('digest');
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 hover:bg-indigo-500/15 text-left disabled:opacity-40 transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 truncate">
+                    Tóm tắt nhanh AI
+                  </p>
+                  <p className="text-[10px] text-indigo-600/80 dark:text-indigo-300/80 truncate">
+                    Ý chính & Flashcards
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {onOpenOfflineVault && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (isWeb && onSaveCurrentOffline) {
+                    onSaveCurrentOffline();
+                  } else {
+                    onOpenOfflineVault();
+                  }
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 hover:bg-emerald-500/15 text-left transition-colors"
+              >
+                <WifiOff className="w-4 h-4 text-emerald-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                    {isWeb ? 'Lưu đọc Offline' : `Kho Offline (${offlineCount})`}
+                  </p>
+                  <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 truncate">
+                    {offlineCount > 0 ? `${offlineCount} bài đã lưu` : 'Đọc không cần mạng'}
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {onToggleElementZapper && (
+              <button
+                type="button"
+                disabled={!isWeb}
+                onClick={() => {
+                  onClose();
+                  onToggleElementZapper();
+                }}
+                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left disabled:opacity-40 transition-colors ${
+                  zapperActive
+                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-200'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Zap className="w-4 h-4 text-rose-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">
+                    {zapperActive ? 'Đang bật Zapper' : 'Xóa rác (Zapper)'}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {zapperCount > 0 ? `Đã ẩn ${zapperCount} mục` : 'Ẩn banner/popup'}
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {onAddToListenQueue && (
+              <button
+                type="button"
+                disabled={!isWeb}
+                onClick={() => {
+                  onClose();
+                  onAddToListenQueue();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+              >
+                <Headphones className="w-4 h-4 text-indigo-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">
+                    Hàng chờ nghe{listenQueueCount > 0 ? ` (${listenQueueCount})` : ''}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">Phát nối tiếp kiểu Podcast</p>
+                </div>
+              </button>
+            )}
+
+            {onOpenSendTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSendTab();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+              >
+                <Send className="w-4 h-4 text-blue-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">Gửi Tab thiết bị</p>
+                  <p className="text-[10px] text-slate-500 truncate">Mở tiếp trên ĐT/PC</p>
+                </div>
+              </button>
+            )}
+
+            {onToggleVerticalTabs && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onToggleVerticalTabs();
+                }}
+                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
+                  verticalTabs
+                    ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-200'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <PanelLeft className="w-4 h-4 text-sky-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">
+                    Tab dọc {verticalTabs ? '· Đang bật' : ''}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">Kiểu Arc / Edge</p>
+                </div>
+              </button>
+            )}
+
             {onCaptureScreenshot && (
               <button
                 type="button"

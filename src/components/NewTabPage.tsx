@@ -2,12 +2,16 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
+  CheckSquare,
+  ChevronDown,
+  ChevronUp,
   EyeOff,
   Flame,
   Globe,
   GraduationCap,
   Headphones,
   Laptop,
+  LayoutGrid,
   Lock,
   Mic,
   MicOff,
@@ -21,6 +25,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Square,
   StickyNote,
   Trash2,
   Volume2,
@@ -75,6 +80,65 @@ interface NewTabPageProps {
 
 type SearchTarget = 'kairo' | 'wiki' | 'github';
 type NewsCategory = 'tonghop' | 'congnghe' | 'kinhdoanh' | 'thegioi';
+type NewTabWidgetId = 'clock' | 'shortcuts' | 'tasks' | 'flashcards' | 'news';
+
+interface NewTabWidgetConfig {
+  order: NewTabWidgetId[];
+  hidden: NewTabWidgetId[];
+}
+
+interface QuickTaskItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+const WIDGET_CONFIG_KEY = 'imix_newtab_widgets_v1';
+const QUICK_TASKS_KEY = 'imix_quick_tasks_v1';
+
+const DEFAULT_WIDGET_ORDER: NewTabWidgetId[] = ['clock', 'shortcuts', 'tasks', 'flashcards', 'news'];
+const WIDGET_META: Record<NewTabWidgetId, { label: string; desc: string }> = {
+  clock: { label: 'Đồng hồ & Chào hỏi', desc: 'Giờ hiện tại và ngày tháng' },
+  shortcuts: { label: 'Lối tắt truy cập nhanh', desc: 'Các trang web yêu thích đã ghim' },
+  tasks: { label: 'Việc cần làm hôm nay', desc: 'Checklist ghi nhớ nhanh trên Tab mới' },
+  flashcards: { label: 'Ôn tiếng Anh 3 giây', desc: 'Thẻ Flashcards SRS & chuỗi học tập' },
+  news: { label: 'Bảng tin không quảng cáo', desc: 'Tin tổng hợp đọc nhanh mỗi ngày' },
+};
+
+function loadWidgetConfig(): NewTabWidgetConfig {
+  try {
+    const raw = localStorage.getItem(WIDGET_CONFIG_KEY);
+    if (!raw) return { order: [...DEFAULT_WIDGET_ORDER], hidden: [] };
+    const parsed = JSON.parse(raw) as Partial<NewTabWidgetConfig>;
+    const validOrder = Array.isArray(parsed.order)
+      ? parsed.order.filter((id): id is NewTabWidgetId => DEFAULT_WIDGET_ORDER.includes(id as NewTabWidgetId))
+      : [];
+    const mergedOrder = [...validOrder];
+    for (const id of DEFAULT_WIDGET_ORDER) {
+      if (!mergedOrder.includes(id)) mergedOrder.push(id);
+    }
+    const validHidden = Array.isArray(parsed.hidden)
+      ? parsed.hidden.filter((id): id is NewTabWidgetId => DEFAULT_WIDGET_ORDER.includes(id as NewTabWidgetId))
+      : [];
+    return { order: mergedOrder, hidden: validHidden };
+  } catch {
+    return { order: [...DEFAULT_WIDGET_ORDER], hidden: [] };
+  }
+}
+
+function loadQuickTasks(): QuickTaskItem[] {
+  try {
+    const raw = localStorage.getItem(QUICK_TASKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t): t is QuickTaskItem => Boolean(t && typeof t.id === 'string' && typeof t.text === 'string'))
+      .slice(0, 20);
+  } catch {
+    return [];
+  }
+}
 
 const NEWS_CATEGORIES: Array<{ id: NewsCategory; label: string }> = [
   { id: 'tonghop', label: 'Tổng hợp' },
@@ -126,6 +190,65 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   const [forceShowNewsInLite, setForceShowNewsInLite] = useState(false);
   const [microFlipped, setMicroFlipped] = useState(false);
   const [listeningVoice, setListeningVoice] = useState(false);
+  const [widgetConfig, setWidgetConfig] = useState<NewTabWidgetConfig>(() => loadWidgetConfig());
+  const [widgetPopoverOpen, setWidgetPopoverOpen] = useState(false);
+  const [quickTasks, setQuickTasks] = useState<QuickTaskItem[]>(() => loadQuickTasks());
+  const [newTaskText, setNewTaskText] = useState('');
+
+  const updateWidgetConfig = (next: NewTabWidgetConfig) => {
+    setWidgetConfig(next);
+    try {
+      localStorage.setItem(WIDGET_CONFIG_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const toggleWidgetVisible = (id: NewTabWidgetId) => {
+    const isHidden = widgetConfig.hidden.includes(id);
+    const nextHidden = isHidden
+      ? widgetConfig.hidden.filter((h) => h !== id)
+      : [...widgetConfig.hidden, id];
+    updateWidgetConfig({ ...widgetConfig, hidden: nextHidden });
+  };
+
+  const moveWidgetOrder = (id: NewTabWidgetId, dir: -1 | 1) => {
+    const idx = widgetConfig.order.indexOf(id);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= widgetConfig.order.length) return;
+    const nextOrder = [...widgetConfig.order];
+    const [item] = nextOrder.splice(idx, 1);
+    nextOrder.splice(target, 0, item);
+    updateWidgetConfig({ ...widgetConfig, order: nextOrder });
+  };
+
+  const saveQuickTasks = (next: QuickTaskItem[]) => {
+    setQuickTasks(next);
+    try {
+      localStorage.setItem(QUICK_TASKS_KEY, JSON.stringify(next.slice(0, 20)));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAddQuickTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = newTaskText.trim();
+    if (!text) return;
+    saveQuickTasks([
+      { id: `qt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: text.slice(0, 140), done: false },
+      ...quickTasks,
+    ]);
+    setNewTaskText('');
+  };
+
+  const handleToggleQuickTask = (id: string) => {
+    saveQuickTasks(quickTasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+  };
+
+  const handleDeleteQuickTask = (id: string) => {
+    saveQuickTasks(quickTasks.filter((t) => t.id !== id));
+  };
 
   const handleVoiceSearch = () => {
     if (typeof window === 'undefined') return;
@@ -767,6 +890,89 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               <Lock className="w-3.5 h-3.5" />
               Mật khẩu
             </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setWidgetPopoverOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  widgetPopoverOpen
+                    ? 'bg-sky-600 text-white'
+                    : hasWallpaper
+                    ? 'bg-white/12 hover:bg-white/22 text-white backdrop-blur-md border border-white/10'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Widget
+              </button>
+
+              {widgetPopoverOpen && (
+                <div
+                  className="absolute right-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3.5 z-40 text-slate-900 dark:text-slate-100 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold">Tùy biến Widget Tab mới</span>
+                    <button
+                      type="button"
+                      onClick={() => updateWidgetConfig({ order: [...DEFAULT_WIDGET_ORDER], hidden: [] })}
+                      className="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                    >
+                      Mặc định
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {widgetConfig.order.map((id, idx) => {
+                      const visible = !widgetConfig.hidden.includes(id);
+                      const meta = WIDGET_META[id];
+                      return (
+                        <div
+                          key={id}
+                          className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleWidgetVisible(id)}
+                            className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                          >
+                            {visible ? (
+                              <CheckSquare className="w-4 h-4 text-sky-500 shrink-0" />
+                            ) : (
+                              <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold truncate">{meta.label}</p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                {meta.desc}
+                              </p>
+                            </div>
+                          </button>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveWidgetOrder(id, -1)}
+                              className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
+                              title="Đưa lên"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === widgetConfig.order.length - 1}
+                              onClick={() => moveWidgetOrder(id, 1)}
+                              className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
+                              title="Đưa xuống"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
             <button
               type="button"
               onClick={onOpenCustomize}
@@ -782,43 +988,45 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
           </div>
         </div>
 
-        {/* Center Focal Anchor: Live Clock + iMix Brand + Omnibox */}
-        <div className="w-full max-w-2xl mx-auto space-y-7 my-auto">
-          <div className="text-center space-y-2">
-            <div className="inline-flex items-center justify-center gap-2.5">
-              <ImixLogo className="w-8 h-8 shadow-md" />
-              <div className="flex items-baseline gap-1.5">
-                <span
-                  className={`font-display text-xl font-bold tracking-tight ${
-                    hasWallpaper ? 'text-white' : 'text-slate-900 dark:text-white'
-                  }`}
-                >
-                  {BRAND_NAME}
-                </span>
-                <span
-                  className={`text-[11px] font-mono tracking-tight ${
-                    hasWallpaper ? 'text-cyan-200/80' : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  imix.asia
-                </span>
+        {/* Center Focal Anchor: Search Omnibox + Customizable Widgets */}
+        <div className="w-full max-w-2xl mx-auto space-y-6 my-auto">
+          {!widgetConfig.hidden.includes('clock') && widgetConfig.order[0] === 'clock' && (
+            <div className="text-center space-y-2">
+              <div className="inline-flex items-center justify-center gap-2.5">
+                <ImixLogo className="w-8 h-8 shadow-md" />
+                <div className="flex items-baseline gap-1.5">
+                  <span
+                    className={`font-display text-xl font-bold tracking-tight ${
+                      hasWallpaper ? 'text-white' : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    {BRAND_NAME}
+                  </span>
+                  <span
+                    className={`text-[11px] font-mono tracking-tight ${
+                      hasWallpaper ? 'text-cyan-200/80' : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  >
+                    imix.asia
+                  </span>
+                </div>
               </div>
+              <p
+                className={`font-display text-5xl md:text-6xl font-semibold tracking-tight tabular-nums leading-none pt-1 ${
+                  hasWallpaper ? 'text-white' : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {timeString}
+              </p>
+              <p
+                className={`text-xs sm:text-sm ${
+                  hasWallpaper ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {greeting} · {dateString}
+              </p>
             </div>
-            <p
-              className={`font-display text-5xl md:text-6xl font-semibold tracking-tight tabular-nums leading-none pt-1 ${
-                hasWallpaper ? 'text-white' : 'text-slate-900 dark:text-white'
-              }`}
-            >
-              {timeString}
-            </p>
-            <p
-              className={`text-xs sm:text-sm ${
-                hasWallpaper ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              {greeting} · {dateString}
-            </p>
-          </div>
+          )}
 
           <form onSubmit={handleSearchSubmit} className="space-y-2.5">
             <div
@@ -873,237 +1081,496 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             </div>
           </form>
 
-          {/* Quick Dial Bookmarks Grid */}
-          <div className="space-y-3 pt-1">
-            <div className="flex items-center justify-between">
-              <span
-                className={`text-xs font-medium ${
-                  hasWallpaper ? 'text-slate-200' : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                Truy cập nhanh
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowAddQuickDial((v) => !v)}
-                className={`inline-flex items-center gap-1 text-xs font-medium transition-colors ${
-                  hasWallpaper
-                    ? 'text-slate-200 hover:text-white'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Thêm lối tắt
-              </button>
-            </div>
+          {/* Dynamic Ordered Widgets */}
+          {widgetConfig.order.map((widgetId) => {
+            if (widgetConfig.hidden.includes(widgetId)) return null;
 
-            {showAddQuickDial && (
-              <form
-                onSubmit={handleQuickAddSubmit}
-                className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-2.5 shadow-sm"
-              >
-                <input
-                  type="text"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="Tên trang (vd: Roar Coffee)"
-                  className="flex-1 h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
-                  required
-                />
-                <input
-                  type="text"
-                  value={newUrl}
-                  onChange={(e) => setNewUrl(e.target.value)}
-                  placeholder="Địa chỉ (vd: roarcoffee.vn)"
-                  className="flex-1 h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
-                  required
-                />
-                <button
-                  type="submit"
-                  className={`h-9 px-4 rounded-xl text-xs font-medium text-white whitespace-nowrap shrink-0 ${accent.bgSolid} ${accent.bgSolidHover}`}
-                >
-                  Lưu lối tắt
-                </button>
-              </form>
-            )}
-
-            <div
-              className={`grid gap-3 ${
-                pinnedBookmarks.length <= 3
-                  ? 'grid-cols-1 sm:grid-cols-3'
-                  : pinnedBookmarks.length <= 6
-                  ? 'grid-cols-2 sm:grid-cols-3'
-                  : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
-              }`}
-            >
-              {pinnedBookmarks.map((bm) => {
-                const domain = extractDomain(bm.url);
-                return (
-                  <div
-                    key={bm.id}
-                    className={`group relative rounded-2xl p-3.5 transition-all duration-150 cursor-pointer hover:-translate-y-0.5 ${
-                      hasWallpaper
-                        ? 'bg-slate-950/45 hover:bg-slate-950/65 text-white backdrop-blur-md border border-white/15'
-                        : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
+            if (widgetId === 'clock') {
+              if (widgetConfig.order[0] === 'clock') return null; // Already rendered above search
+              return (
+                <div key="clock" className="text-center space-y-1 py-2">
+                  <p
+                    className={`font-display text-4xl font-semibold tracking-tight tabular-nums leading-none ${
+                      hasWallpaper ? 'text-white' : 'text-slate-900 dark:text-white'
                     }`}
-                    onMouseEnter={() => onPrefetch?.(bm.url)}
-                    onClick={() => onNavigate(bm.url)}
                   >
+                    {timeString}
+                  </p>
+                  <p
+                    className={`text-xs ${
+                      hasWallpaper ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {greeting} · {dateString}
+                  </p>
+                </div>
+              );
+            }
+
+            if (widgetId === 'shortcuts') {
+              return (
+                <div key="shortcuts" className="space-y-3 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`text-xs font-medium ${
+                        hasWallpaper ? 'text-slate-200' : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      Truy cập nhanh
+                    </span>
                     <button
                       type="button"
-                      aria-label={`Xóa lối tắt ${bm.title}`}
-                      title={`Xóa "${bm.title}"`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRemoveBookmark(bm.id);
-                      }}
-                      className="opacity-35 group-hover:opacity-100 absolute top-2 right-2 p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-all"
+                      onClick={() => setShowAddQuickDial((v) => !v)}
+                      className={`inline-flex items-center gap-1 text-xs font-medium transition-colors ${
+                        hasWallpaper
+                          ? 'text-slate-200 hover:text-white'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5" />
+                      Thêm lối tắt
                     </button>
-                    <div className="flex items-center gap-3">
-                      <SiteFavicon
-                        url={bm.url}
-                        title={bm.title}
-                        size="md"
-                        inverted={hasWallpaper}
+                  </div>
+
+                  {showAddQuickDial && (
+                    <form
+                      onSubmit={handleQuickAddSubmit}
+                      className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-2.5 shadow-sm"
+                    >
+                      <input
+                        type="text"
+                        value={newTitle}
+                        onChange={(e) => setNewTitle(e.target.value)}
+                        placeholder="Tên trang (vd: Roar Coffee)"
+                        className="flex-1 h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                        required
                       />
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium truncate">{bm.title}</p>
-                        <p
-                          className={`text-[11px] truncate ${
-                            hasWallpaper ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                      <input
+                        type="text"
+                        value={newUrl}
+                        onChange={(e) => setNewUrl(e.target.value)}
+                        placeholder="Địa chỉ (vd: roarcoffee.vn)"
+                        className="flex-1 h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                        required
+                      />
+                      <button
+                        type="submit"
+                        className={`h-9 px-4 rounded-xl text-xs font-medium text-white whitespace-nowrap shrink-0 ${accent.bgSolid} ${accent.bgSolidHover}`}
+                      >
+                        Lưu lối tắt
+                      </button>
+                    </form>
+                  )}
+
+                  <div
+                    className={`grid gap-3 ${
+                      pinnedBookmarks.length <= 3
+                        ? 'grid-cols-1 sm:grid-cols-3'
+                        : pinnedBookmarks.length <= 6
+                        ? 'grid-cols-2 sm:grid-cols-3'
+                        : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+                    }`}
+                  >
+                    {pinnedBookmarks.map((bm) => {
+                      const domain = extractDomain(bm.url);
+                      return (
+                        <div
+                          key={bm.id}
+                          className={`group relative rounded-2xl p-3.5 transition-all duration-150 cursor-pointer hover:-translate-y-0.5 ${
+                            hasWallpaper
+                              ? 'bg-slate-950/45 hover:bg-slate-950/65 text-white backdrop-blur-md border border-white/15'
+                              : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
+                          }`}
+                          onMouseEnter={() => onPrefetch?.(bm.url)}
+                          onClick={() => onNavigate(bm.url)}
+                        >
+                          <button
+                            type="button"
+                            aria-label={`Xóa lối tắt ${bm.title}`}
+                            title={`Xóa "${bm.title}"`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRemoveBookmark(bm.id);
+                            }}
+                            className="opacity-35 group-hover:opacity-100 absolute top-2 right-2 p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-all"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                          <div className="flex items-center gap-3">
+                            <SiteFavicon
+                              url={bm.url}
+                              title={bm.title}
+                              size="md"
+                              inverted={hasWallpaper}
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium truncate">{bm.title}</p>
+                              <p
+                                className={`text-[11px] truncate ${
+                                  hasWallpaper ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {domain}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            }
+
+            if (widgetId === 'tasks') {
+              const doneCount = quickTasks.filter((t) => t.done).length;
+              return (
+                <div
+                  key="tasks"
+                  className={`rounded-2xl p-4 space-y-3 transition-colors ${
+                    hasWallpaper
+                      ? 'bg-slate-950/55 text-white backdrop-blur-md border border-white/15'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold">
+                      <CheckSquare className="w-4 h-4 text-sky-500 shrink-0" />
+                      <span>Việc cần làm hôm nay</span>
+                      {quickTasks.length > 0 && (
+                        <span className="text-[11px] opacity-65 tabular-nums">
+                          ({doneCount}/{quickTasks.length})
+                        </span>
+                      )}
+                    </div>
+                    {doneCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => saveQuickTasks(quickTasks.filter((t) => !t.done))}
+                        className="text-[11px] text-rose-500 hover:underline"
+                      >
+                        Dọn việc đã xong
+                      </button>
+                    )}
+                  </div>
+
+                  <form onSubmit={handleAddQuickTask} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newTaskText}
+                      onChange={(e) => setNewTaskText(e.target.value)}
+                      placeholder="Thêm nhanh việc cần làm rồi nhấn Enter..."
+                      className={`flex-1 h-9 px-3 rounded-xl text-xs focus:outline-none border ${
+                        hasWallpaper
+                          ? 'bg-white/10 border-white/15 text-white placeholder:text-slate-300'
+                          : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white'
+                      }`}
+                    />
+                    <button
+                      type="submit"
+                      className={`h-9 px-3 rounded-xl text-xs font-medium text-white shrink-0 ${accent.bgSolid} ${accent.bgSolidHover}`}
+                    >
+                      Thêm
+                    </button>
+                  </form>
+
+                  {quickTasks.length > 0 && (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                      {quickTasks.map((task) => (
+                        <div
+                          key={task.id}
+                          className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs ${
+                            hasWallpaper ? 'hover:bg-white/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                           }`}
                         >
-                          {domain}
-                        </p>
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleQuickTask(task.id)}
+                            className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                          >
+                            {task.done ? (
+                              <CheckSquare className="w-4 h-4 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Square className="w-4 h-4 opacity-50 shrink-0" />
+                            )}
+                            <span className={task.done ? 'line-through opacity-55 truncate' : 'truncate'}>
+                              {task.text}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteQuickTask(task.id)}
+                            className="opacity-40 group-hover:opacity-100 p-1 rounded text-rose-500"
+                            title="Xóa việc này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3-Second Passive English Flashcard Micro-Widget with Daily Streak */}
-          {dueFlashcard && onRateFlashcard && (
-            <div
-              className={`rounded-2xl p-4 transition-colors ${
-                hasWallpaper
-                  ? 'bg-slate-950/55 text-white backdrop-blur-md border border-white/15'
-                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-current/10">
-                <div className="flex items-center gap-2 text-xs">
-                  <GraduationCap className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="font-semibold">Ôn nhanh tiếng Anh 3 giây</span>
-                  <span aria-hidden="true" className="opacity-40">·</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] tabular-nums opacity-80">
-                    <Flame className="w-3 h-3 text-amber-500" />
-                    {flashcardStreak?.streakDays || 0} ngày · {flashcardStreak?.reviewedToday || 0}/{flashcardStreak?.dailyGoal || 5} thẻ
-                  </span>
+                  )}
                 </div>
-                {onOpenFlashcards && (
-                  <button
-                    type="button"
-                    onClick={onOpenFlashcards}
-                    className={`text-[11px] font-medium hover:underline ${
-                      hasWallpaper ? 'text-sky-300' : 'text-sky-600 dark:text-sky-400'
-                    }`}
-                  >
-                    Mở Studio ({flashcards.length} thẻ)
-                  </button>
-                )}
-              </div>
+              );
+            }
 
-              <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            if (widgetId === 'flashcards') {
+              if (!dueFlashcard || !onRateFlashcard) return null;
+              return (
                 <div
-                  onClick={() => setMicroFlipped((v) => !v)}
-                  className="flex-1 min-w-0 cursor-pointer space-y-0.5"
+                  key="flashcards"
+                  className={`rounded-2xl p-4 transition-colors ${
+                    hasWallpaper
+                      ? 'bg-slate-950/55 text-white backdrop-blur-md border border-white/15'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs'
+                  }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <p className="font-display text-base font-semibold tracking-tight truncate">
-                      {dueFlashcard.frontEn}
-                    </p>
-                    {dueFlashcard.phonetic && (
-                      <span className="text-xs font-mono opacity-65 truncate">
-                        {dueFlashcard.phonetic}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-current/10">
+                    <div className="flex items-center gap-2 text-xs">
+                      <GraduationCap className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span className="font-semibold">Ôn nhanh tiếng Anh 3 giây</span>
+                      <span aria-hidden="true" className="opacity-40">·</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] tabular-nums opacity-80">
+                        <Flame className="w-3 h-3 text-amber-500" />
+                        {flashcardStreak?.streakDays || 0} ngày · {flashcardStreak?.reviewedToday || 0}/{flashcardStreak?.dailyGoal || 5} thẻ
                       </span>
+                    </div>
+                    {onOpenFlashcards && (
+                      <button
+                        type="button"
+                        onClick={onOpenFlashcards}
+                        className={`text-[11px] font-medium hover:underline ${
+                          hasWallpaper ? 'text-sky-300' : 'text-sky-600 dark:text-sky-400'
+                        }`}
+                      >
+                        Mở Studio ({flashcards.length} thẻ)
+                      </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        speakCardEn(dueFlashcard.frontEn);
-                      }}
-                      title="Nghe phát âm tiếng Anh"
-                      className="p-1 rounded-lg hover:bg-current/10 opacity-80 hover:opacity-100 shrink-0"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
                   </div>
-                  {microFlipped ? (
-                    <div className="space-y-0.5">
-                      <p className="text-xs font-medium text-emerald-500 dark:text-emerald-400">
-                        {dueFlashcard.backVi}
-                      </p>
-                      {dueFlashcard.exampleEn && (
-                        <p className="text-[11px] opacity-70 italic truncate">
-                          “{dueFlashcard.exampleEn}”
+
+                  <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div
+                      onClick={() => setMicroFlipped((v) => !v)}
+                      className="flex-1 min-w-0 cursor-pointer space-y-0.5"
+                    >
+                      <div className="flex items-center gap-2">
+                        <p className="font-display text-base font-semibold tracking-tight truncate">
+                          {dueFlashcard.frontEn}
+                        </p>
+                        {dueFlashcard.phonetic && (
+                          <span className="text-xs font-mono opacity-65 truncate">
+                            {dueFlashcard.phonetic}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            speakCardEn(dueFlashcard.frontEn);
+                          }}
+                          title="Nghe phát âm tiếng Anh"
+                          className="p-1 rounded-lg hover:bg-current/10 opacity-80 hover:opacity-100 shrink-0"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {microFlipped ? (
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-medium text-emerald-500 dark:text-emerald-400">
+                            {dueFlashcard.backVi}
+                          </p>
+                          {dueFlashcard.exampleEn && (
+                            <p className="text-[11px] opacity-70 italic truncate">
+                              “{dueFlashcard.exampleEn}”
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] opacity-65">
+                          Bấm để lật xem nghĩa tiếng Việt · Bộ {dueFlashcard.deck}
                         </p>
                       )}
                     </div>
-                  ) : (
-                    <p className="text-[11px] opacity-65">
-                      Bấm để lật xem nghĩa tiếng Việt · Bộ {dueFlashcard.deck}
-                    </p>
-                  )}
-                </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {!microFlipped ? (
-                    <button
-                      type="button"
-                      onClick={() => setMicroFlipped(true)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${
-                        hasWallpaper
-                          ? 'bg-white/15 hover:bg-white/25 text-white'
-                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      Lật xem nghĩa
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onRateFlashcard(dueFlashcard.id, 'again');
-                          setMicroFlipped(false);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-rose-500/25 whitespace-nowrap"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        Chưa nhớ
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onRateFlashcard(dueFlashcard.id, 'good');
-                          setMicroFlipped(false);
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        Đã thuộc
-                      </button>
-                    </>
-                  )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {!microFlipped ? (
+                        <button
+                          type="button"
+                          onClick={() => setMicroFlipped(true)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${
+                            hasWallpaper
+                              ? 'bg-white/15 hover:bg-white/25 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          Lật xem nghĩa
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onRateFlashcard(dueFlashcard.id, 'again');
+                              setMicroFlipped(false);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-rose-500/25 whitespace-nowrap"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            Chưa nhớ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onRateFlashcard(dueFlashcard.id, 'good');
+                              setMicroFlipped(false);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Đã thuộc
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              );
+            }
+
+            if (widgetId === 'news') {
+              return (
+                <React.Fragment key="news">
+                  {isLiteMode && !forceShowNewsInLite ? (
+                    <div className="pt-2 flex items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setForceShowNewsInLite(true)}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <Newspaper className="w-3.5 h-3.5 text-emerald-500" />
+                        Chế độ Siêu nhẹ đang tạm ẩn bảng tin · Bấm để tải tin nhanh
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 pt-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div
+                          className={`flex items-center gap-2 text-xs font-semibold ${
+                            hasWallpaper ? 'text-white' : 'text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          <Newspaper className="w-3.5 h-3.5 text-blue-500" />
+                          <span>Bảng tin nhanh không quảng cáo</span>
+                          {onOpenMorningBriefing && (
+                            <button
+                              type="button"
+                              onClick={onOpenMorningBriefing}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                                hasWallpaper
+                                  ? 'bg-amber-500/90 hover:bg-amber-500 text-white'
+                                  : 'bg-amber-500/12 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                              }`}
+                            >
+                              <Headphones className="w-3 h-3" />
+                              Nghe Tin Sáng
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {NEWS_CATEGORIES.map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => setNewsCategory(cat.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                                newsCategory === cat.id
+                                  ? hasWallpaper
+                                    ? 'bg-white text-slate-900'
+                                    : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                                  : hasWallpaper
+                                  ? 'bg-white/10 text-slate-200 hover:bg-white/20'
+                                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                              }`}
+                            >
+                              {cat.label}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => void loadNewsstand(newsCategory)}
+                            title="Làm mới tin tức"
+                            className={`p-1.5 rounded-lg transition-colors ${
+                              hasWallpaper
+                                ? 'text-slate-200 hover:bg-white/15'
+                                : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${loadingNews ? 'animate-spin' : ''}`} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {loadingNews && newsItems.length === 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {Array.from({ length: 4 }).map((_, i) => (
+                            <div
+                              key={i}
+                              className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse"
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {newsItems.slice(0, 8).map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onMouseEnter={() => onPrefetch?.(item.url)}
+                              onClick={() => onNavigate(item.url, true)}
+                              className={`group flex items-start gap-3 p-3 rounded-2xl text-left transition-all hover:-translate-y-0.5 ${
+                                hasWallpaper
+                                  ? 'bg-slate-950/55 hover:bg-slate-950/75 text-white backdrop-blur-md border border-white/15'
+                                  : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
+                              }`}
+                              title="Bấm để mở ngay ở chế độ Đọc nhanh không quảng cáo"
+                            >
+                              {item.image && (
+                                <img
+                                  src={item.image}
+                                  alt={item.title}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  className="w-20 h-16 rounded-xl object-cover shrink-0 bg-slate-200 dark:bg-slate-800"
+                                />
+                              )}
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <span
+                                  className={`text-[10px] font-semibold uppercase tracking-wide ${
+                                    hasWallpaper ? 'text-blue-300' : 'text-blue-600 dark:text-blue-400'
+                                  }`}
+                                >
+                                  {item.source} · Đọc nhanh
+                                </span>
+                                <p
+                                  className={`text-xs font-semibold leading-snug line-clamp-2 transition-colors ${
+                                    hasWallpaper
+                                      ? 'group-hover:text-sky-300'
+                                      : 'group-hover:text-blue-600 dark:group-hover:text-blue-400'
+                                  }`}
+                                >
+                                  {item.title}
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </React.Fragment>
+              );
+            }
+            return null;
+          })}
 
           {otherDevices.length > 0 && (
             <div
@@ -1140,135 +1607,6 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 ))}
               </div>
             </div>
-          )}
-
-          {/* iMix Daily Newsstand (Paused automatically in Lite Mode for 0ms launch, 1-click loadable) */}
-          {isLiteMode && !forceShowNewsInLite ? (
-            <div className="pt-2 flex items-center justify-center">
-              <button
-                type="button"
-                onClick={() => setForceShowNewsInLite(true)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                <Newspaper className="w-3.5 h-3.5 text-emerald-500" />
-                Chế độ Siêu nhẹ đang tạm ẩn bảng tin · Bấm để tải tin nhanh
-              </button>
-            </div>
-          ) : (
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                className={`flex items-center gap-2 text-xs font-semibold ${
-                  hasWallpaper ? 'text-white' : 'text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                <Newspaper className="w-3.5 h-3.5 text-blue-500" />
-                <span>Bảng tin nhanh không quảng cáo</span>
-                {onOpenMorningBriefing && (
-                  <button
-                    type="button"
-                    onClick={onOpenMorningBriefing}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
-                      hasWallpaper
-                        ? 'bg-amber-500/90 hover:bg-amber-500 text-white'
-                        : 'bg-amber-500/12 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                    }`}
-                  >
-                    <Headphones className="w-3 h-3" />
-                    Nghe Tin Sáng
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                {NEWS_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setNewsCategory(cat.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                      newsCategory === cat.id
-                        ? hasWallpaper
-                          ? 'bg-white text-slate-900'
-                          : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                        : hasWallpaper
-                        ? 'bg-white/10 text-slate-200 hover:bg-white/20'
-                        : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => void loadNewsstand(newsCategory)}
-                  title="Làm mới tin tức"
-                  className={`p-1.5 rounded-lg transition-colors ${
-                    hasWallpaper
-                      ? 'text-slate-200 hover:bg-white/15'
-                      : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingNews ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
-            </div>
-
-            {loadingNews && newsItems.length === 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse"
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {newsItems.slice(0, 8).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onMouseEnter={() => onPrefetch?.(item.url)}
-                    onClick={() => onNavigate(item.url, true)}
-                    className={`group flex items-start gap-3 p-3 rounded-2xl text-left transition-all hover:-translate-y-0.5 ${
-                      hasWallpaper
-                        ? 'bg-slate-950/55 hover:bg-slate-950/75 text-white backdrop-blur-md border border-white/15'
-                        : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
-                    }`}
-                    title="Bấm để mở ngay ở chế độ Đọc nhanh không quảng cáo"
-                  >
-                    {item.image && (
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="w-20 h-16 rounded-xl object-cover shrink-0 bg-slate-200 dark:bg-slate-800"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <span
-                        className={`text-[10px] font-semibold uppercase tracking-wide ${
-                          hasWallpaper ? 'text-blue-300' : 'text-blue-600 dark:text-blue-400'
-                        }`}
-                      >
-                        {item.source} · Đọc nhanh
-                      </span>
-                      <p
-                        className={`text-xs font-semibold leading-snug line-clamp-2 transition-colors ${
-                          hasWallpaper
-                            ? 'group-hover:text-sky-300'
-                            : 'group-hover:text-blue-600 dark:group-hover:text-blue-400'
-                        }`}
-                      >
-                        {item.title}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
           )}
         </div>
 

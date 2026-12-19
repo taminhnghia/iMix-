@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   collection,
@@ -64,7 +64,14 @@ export interface VaultMeta {
   verifier: string | null;
 }
 
-export type WorkspaceRecordKind = 'flashcard' | 'note' | 'snippet' | 'rss' | 'autofill' | 'profile';
+export type WorkspaceRecordKind =
+  | 'flashcard'
+  | 'note'
+  | 'snippet'
+  | 'rss'
+  | 'autofill'
+  | 'profile'
+  | 'tab_handoff';
 
 export interface CloudWorkspaceRecord {
   id: string;
@@ -75,6 +82,16 @@ export interface CloudWorkspaceRecord {
   meta?: Record<string, unknown>;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export interface TabHandoffItem {
+  id: string;
+  title: string;
+  url: string;
+  fromDeviceId: string;
+  fromDeviceName: string;
+  targetDeviceId: string;
+  createdAtMs: number;
 }
 
 function buildSettingsFirestorePayload(ownerId: string, s: BrowserSettings) {
@@ -1011,6 +1028,66 @@ export function useCloudSync() {
     }
   }, []);
 
+  const incomingTabHandoffs = useMemo<TabHandoffItem[]>(() => {
+    const myId = deviceIdRef.current;
+    return workspaceRecords
+      .filter((rec) => rec.kind === 'tab_handoff')
+      .map((rec) => {
+        const meta = rec.meta || {};
+        const targetDeviceId = typeof meta.targetDeviceId === 'string' ? meta.targetDeviceId : 'all';
+        const fromDeviceId = typeof meta.fromDeviceId === 'string' ? meta.fromDeviceId : '';
+        const fromDeviceName = typeof meta.fromDeviceName === 'string' ? meta.fromDeviceName : 'Thiết bị khác';
+        const url = (rec.subtitle || '').trim();
+        return {
+          id: rec.id,
+          title: rec.title,
+          url,
+          fromDeviceId,
+          fromDeviceName,
+          targetDeviceId,
+          createdAtMs: rec.createdAtMs,
+        };
+      })
+      .filter(
+        (item) =>
+          /^https?:\/\//i.test(item.url) &&
+          item.fromDeviceId !== myId &&
+          (item.targetDeviceId === 'all' || item.targetDeviceId === myId)
+      )
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  }, [workspaceRecords]);
+
+  const sendTabToDevice = useCallback(
+    async (targetDeviceId: string, title: string, url: string): Promise<boolean> => {
+      if (!user?.uid || !accountReady) return false;
+      const cleanUrl = url.trim();
+      if (!/^https?:\/\//i.test(cleanUrl)) return false;
+      const { deviceName } = detectDeviceInfo();
+      const id = createSafeId('handoff');
+      await syncWorkspaceRecord({
+        id,
+        kind: 'tab_handoff',
+        title: (title || cleanUrl).trim().slice(0, 180),
+        subtitle: cleanUrl.slice(0, 295),
+        body: '',
+        meta: {
+          targetDeviceId: targetDeviceId || 'all',
+          fromDeviceId: deviceIdRef.current,
+          fromDeviceName: deviceName.slice(0, 80),
+        },
+      });
+      return true;
+    },
+    [user?.uid, accountReady, syncWorkspaceRecord]
+  );
+
+  const dismissTabHandoff = useCallback(
+    async (id: string) => {
+      await deleteWorkspaceRecord(id);
+    },
+    [deleteWorkspaceRecord]
+  );
+
   return {
     user,
     authReady,
@@ -1025,6 +1102,7 @@ export function useCloudSync() {
     vaultMeta,
     devices,
     workspaceRecords,
+    incomingTabHandoffs,
     totalAdsBlocked,
     signInWithGoogle,
     switchGoogleAccount,
@@ -1036,6 +1114,8 @@ export function useCloudSync() {
     removeBookmark,
     syncWorkspaceRecord,
     deleteWorkspaceRecord,
+    sendTabToDevice,
+    dismissTabHandoff,
     recordHistory,
     clearHistory,
     saveVaultMasterMeta,
