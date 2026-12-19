@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlarmClock,
   ArrowRight,
@@ -26,10 +26,23 @@ import {
   Zap,
 } from 'lucide-react';
 import { ImixLogo, IMIX_DOMAIN, IMIX_WEBSITE_URL } from './ImixLogo';
-import { LandingBrowserPreview } from './LandingBrowserPreview';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useLatestImixRelease } from '../lib/releases';
 import { LanguageSwitcher, useLanguage } from '../contexts/LanguageContext';
+import {
+  LazyMediaImage,
+  PREMIUM_EASE,
+  PanelSkeleton,
+  RevealBlock,
+  ScrollProgressBar,
+  SpotlightCard,
+  StaggerGroup,
+  StaggerItem,
+} from './PremiumMotion';
+
+const LandingBrowserPreview = lazy(() =>
+  import('./LandingBrowserPreview').then((m) => ({ default: m.LandingBrowserPreview }))
+);
 
 type PlatformId = 'windows' | 'macos-arm' | 'macos-intel' | 'android' | 'ios';
 
@@ -171,7 +184,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
   const [copiedLink, setCopiedLink] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const [imgFailed, setImgFailed] = useState<Record<string, boolean>>({});
+  const [downloadSectionVisible, setDownloadSectionVisible] = useState(false);
   const [activeSection, setActiveSection] = useState<
     'tong-quan' | 'tinh-nang' | 'bao-mat' | 'so-sanh' | 'tai-xuong'
   >('tong-quan');
@@ -179,6 +192,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
   const [featuresMenuOpen, setFeaturesMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const downloadSectionRef = useRef<HTMLElement>(null);
   const featuresMenuRef = useRef<HTMLDivElement>(null);
   const featuresHoverTimerRef = useRef<number | null>(null);
   const osDropdownRef = useRef<HTMLDivElement>(null);
@@ -232,12 +246,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
       : IMIX_WEBSITE_URL;
 
   useEffect(() => {
+    const node = downloadSectionRef.current;
+    if (!node || downloadSectionVisible) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setDownloadSectionVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setDownloadSectionVisible(true);
+          observer.disconnect();
+        }
+      },
+      { root: scrollContainerRef.current, rootMargin: '260px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [downloadSectionVisible]);
+
+  useEffect(() => {
+    if (!downloadSectionVisible) return;
     let cancelled = false;
-    QRCode.toDataURL(installUrl, {
-      width: 176,
-      margin: 1,
-      color: { dark: '#0B1120', light: '#FFFFFF' },
-    })
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(installUrl, {
+          width: 176,
+          margin: 1,
+          color: { dark: '#0B1120', light: '#FFFFFF' },
+        })
+      )
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
@@ -247,7 +285,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
     return () => {
       cancelled = true;
     };
-  }, [installUrl]);
+  }, [downloadSectionVisible, installUrl]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -426,6 +464,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
       ref={scrollContainerRef}
       className="fixed inset-0 z-40 overflow-y-auto scroll-smooth bg-[#FAFAFC] dark:bg-[#070B14] text-slate-900 dark:text-slate-100 antialiased"
@@ -438,13 +477,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             : 'bg-[#FAFAFC]/88 dark:bg-[#070B14]/88 backdrop-blur-xl border-b border-slate-200/60 dark:border-slate-800/60'
         }`}
       >
-        {/* Signature 3-Tone Brand Hairline Accent (Cyan → Royal Cobalt → Violet) */}
+        {/* Subtle 3-Tone Hairline Track + Live Reading Progress Bar */}
         <div
           aria-hidden="true"
-          className="h-[2px] w-full bg-gradient-to-r from-cyan-400 via-blue-600 to-violet-600"
+          className="h-[2px] w-full bg-gradient-to-r from-cyan-400/25 via-blue-600/25 to-violet-600/25"
         />
+        <ScrollProgressBar containerRef={scrollContainerRef} />
 
-        <div className="max-w-6xl mx-auto px-5 sm:px-6 h-14 md:h-[66px] flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto px-5 sm:px-6 h-14 md:h-[60px] flex items-center justify-between gap-6">
           {/* Zone 1: Single clean wordmark with 3-tone hover refinement */}
           <button
             type="button"
@@ -519,64 +559,70 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                 />
               </button>
 
-              {featuresMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute left-1/2 -translate-x-1/2 top-full pt-2.5 w-[540px] z-40"
-                >
-                  <div className="rounded-2xl bg-white/98 dark:bg-[#0D1528]/98 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.28)] dark:shadow-[0_28px_70px_-18px_rgba(0,0,0,0.85)] overflow-hidden">
-                    <div className="h-[2px] w-full bg-gradient-to-r from-cyan-400 via-blue-600 to-violet-600" />
-                    <div className="p-3 grid grid-cols-2 gap-2">
-                      {navFeatureItems.map((item) => {
-                        const Icon = item.icon;
-                        const styles = getToneCardHoverClasses(item.tone);
-                        return (
-                          <button
-                            key={item.title}
-                            type="button"
-                            role="menuitem"
-                            onClick={item.onClick}
-                            className={`group/item text-left p-3.5 rounded-xl border border-transparent transition-all duration-150 flex items-start gap-3 ${styles.box}`}
-                          >
-                            <div
-                              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors duration-150 ${styles.icon}`}
+              <AnimatePresence>
+                {featuresMenuOpen && (
+                  <motion.div
+                    role="menu"
+                    initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.985 }}
+                    transition={{ duration: 0.18, ease: PREMIUM_EASE }}
+                    className="absolute left-1/2 -translate-x-1/2 top-full pt-2 w-[540px] z-40"
+                  >
+                    <div className="rounded-2xl bg-white/98 dark:bg-[#0D1528]/98 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.28)] dark:shadow-[0_28px_70px_-18px_rgba(0,0,0,0.85)] overflow-hidden">
+                      <div className="h-[2px] w-full bg-gradient-to-r from-cyan-400 via-blue-600 to-violet-600" />
+                      <div className="p-2.5 grid grid-cols-2 gap-1.5">
+                        {navFeatureItems.map((item) => {
+                          const Icon = item.icon;
+                          const styles = getToneCardHoverClasses(item.tone);
+                          return (
+                            <button
+                              key={item.title}
+                              type="button"
+                              role="menuitem"
+                              onClick={item.onClick}
+                              className={`group/item text-left p-3 rounded-xl border border-transparent transition-all duration-150 flex items-start gap-2.5 ${styles.box}`}
                             >
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <p
-                                className={`text-xs font-semibold text-slate-900 dark:text-white transition-colors ${styles.title}`}
+                              <div
+                                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors duration-150 ${styles.icon}`}
                               >
-                                {item.title}
-                              </p>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed mt-0.5">
-                                {item.desc}
-                              </p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+                                <Icon className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <p
+                                  className={`text-xs font-semibold text-slate-900 dark:text-white transition-colors ${styles.title}`}
+                                >
+                                  {item.title}
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed mt-0.5">
+                                  {item.desc}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                    <div className="px-4 py-2.5 bg-slate-50/90 dark:bg-slate-950/60 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {t(
-                          'Tất cả tích hợp sẵn trên nhân Chromium',
-                          'All built natively on modern Chromium'
-                        )}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => scrollToSection('tinh-nang')}
-                        className="font-semibold text-blue-600 dark:text-sky-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors inline-flex items-center gap-1"
-                      >
-                        <span>{t('Xem toàn bộ tính năng', 'Explore all features')}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="px-3.5 py-2 bg-slate-50/90 dark:bg-slate-950/60 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {t(
+                            'Tất cả tích hợp sẵn trên nhân Chromium',
+                            'All built natively on modern Chromium'
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => scrollToSection('tinh-nang')}
+                          className="font-semibold text-blue-600 dark:text-sky-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors inline-flex items-center gap-1"
+                        >
+                          <span>{t('Xem toàn bộ tính năng', 'Explore all features')}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* 3. Bảo mật — Tone 2: Royal Cobalt */}
@@ -673,584 +719,627 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
         </div>
 
         {/* Mobile Executive Navigation Drawer */}
-        {mobileNavOpen && (
-          <div className="md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white/98 dark:bg-[#0B1120]/98 backdrop-blur-xl px-5 py-4 space-y-4 shadow-xl">
-            <div className="grid grid-cols-1 gap-1">
-              {(
-                [
-                  { id: 'tong-quan', label: t('Tổng quan', 'Overview'), tone: 'hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/10' },
-                  { id: 'tinh-nang', label: t('Tính năng tích hợp', 'Built-in Features'), tone: 'hover:text-blue-700 dark:hover:text-sky-300 hover:bg-blue-600/10' },
-                  { id: 'bao-mat', label: t('Bảo mật & Riêng tư', 'Security & Privacy'), tone: 'hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-600/10' },
-                  { id: 'so-sanh', label: t('So sánh thực tế', 'Comparison'), tone: 'hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/10' },
-                  { id: 'tai-xuong', label: t('Tải xuống đa nền tảng', 'Downloads'), tone: 'hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/10' },
-                ] as const
-              ).map((item) => {
-                const isActive = activeSection === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => scrollToSection(item.id)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-medium flex items-center justify-between transition-colors ${
-                      isActive
-                        ? 'bg-gradient-to-r from-cyan-500/10 via-blue-600/10 to-violet-600/10 text-blue-700 dark:text-sky-300 font-semibold'
-                        : `text-slate-700 dark:text-slate-200 ${item.tone}`
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    {isActive && (
-                      <span className="h-1.5 w-6 rounded-full bg-gradient-to-r from-cyan-400 via-blue-600 to-violet-600" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-1 gap-2">
-              {navFeatureItems.slice(0, 3).map((item) => {
-                const Icon = item.icon;
-                const styles = getToneCardHoverClasses(item.tone);
-                return (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={item.onClick}
-                    className={`group/item w-full text-left p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800/80 flex items-center gap-3 transition-colors ${styles.box}`}
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${styles.icon}`}
+        <AnimatePresence>
+          {mobileNavOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18, ease: PREMIUM_EASE }}
+              className="md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white/98 dark:bg-[#0B1120]/98 backdrop-blur-xl px-5 py-3.5 space-y-3 shadow-xl"
+            >
+              <div className="grid grid-cols-1 gap-1">
+                {(
+                  [
+                    { id: 'tong-quan', label: t('Tổng quan', 'Overview'), tone: 'hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/10' },
+                    { id: 'tinh-nang', label: t('Tính năng tích hợp', 'Built-in Features'), tone: 'hover:text-blue-700 dark:hover:text-sky-300 hover:bg-blue-600/10' },
+                    { id: 'bao-mat', label: t('Bảo mật & Riêng tư', 'Security & Privacy'), tone: 'hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-600/10' },
+                    { id: 'so-sanh', label: t('So sánh thực tế', 'Comparison'), tone: 'hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/10' },
+                    { id: 'tai-xuong', label: t('Tải xuống đa nền tảng', 'Downloads'), tone: 'hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/10' },
+                  ] as const
+                ).map((item) => {
+                  const isActive = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => scrollToSection(item.id)}
+                      className={`w-full px-3 py-2 rounded-xl text-left text-sm font-medium flex items-center justify-between transition-colors ${
+                        isActive
+                          ? 'bg-gradient-to-r from-cyan-500/10 via-blue-600/10 to-violet-600/10 text-blue-700 dark:text-sky-300 font-semibold'
+                          : `text-slate-700 dark:text-slate-200 ${item.tone}`
+                      }`}
                     >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className={`text-xs font-semibold text-slate-900 dark:text-white truncate ${styles.title}`}>
-                        {item.title}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {item.desc}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                      <span>{item.label}</span>
+                      {isActive && (
+                        <span className="h-1.5 w-6 rounded-full bg-gradient-to-r from-cyan-400 via-blue-600 to-violet-600" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-1 gap-1.5">
+                {navFeatureItems.slice(0, 3).map((item) => {
+                  const Icon = item.icon;
+                  const styles = getToneCardHoverClasses(item.tone);
+                  return (
+                    <button
+                      key={item.title}
+                      type="button"
+                      onClick={item.onClick}
+                      className={`group/item w-full text-left p-2 rounded-xl border border-slate-200/70 dark:border-slate-800/80 flex items-center gap-2.5 transition-colors ${styles.box}`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${styles.icon}`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className={`text-xs font-semibold text-slate-900 dark:text-white truncate ${styles.title}`}>
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {item.desc}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       <main id="tong-quan">
-        {/* 1. FLAGSHIP ARCHITECTURAL HERO */}
-        <section className="relative pt-14 pb-20 lg:pt-24 lg:pb-28 overflow-hidden">
+        {/* 1. FLAGSHIP ARCHITECTURAL HERO — TIGHT PROPORTIONS & FAST CHOREOGRAPHY */}
+        <section className="relative pt-8 pb-10 lg:pt-12 lg:pb-14 overflow-hidden">
           {/* Subtle architectural top light */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(ellipse_60%_45%_at_50%_0%,rgba(37,99,235,0.09),transparent_70%)] dark:bg-[radial-gradient(ellipse_60%_45%_at_50%_0%,rgba(56,189,248,0.12),transparent_70%)]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[440px] bg-[radial-gradient(ellipse_60%_45%_at_50%_0%,rgba(37,99,235,0.09),transparent_70%)] dark:bg-[radial-gradient(ellipse_60%_45%_at_50%_0%,rgba(56,189,248,0.12),transparent_70%)]"
           />
 
           <div className="relative max-w-6xl mx-auto px-5 sm:px-6">
             <div className="max-w-4xl mx-auto text-center">
               {/* Quiet unboxed metadata line (Zero-Pill Discipline) */}
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                <span className="font-mono font-medium text-blue-600 dark:text-sky-400 tabular-nums">
-                  {t(`Phiên bản v${release.version}`, `Release v${release.version}`)}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>Windows</span>
-                <span aria-hidden="true">·</span>
-                <span>macOS</span>
-                <span aria-hidden="true">·</span>
-                <span>Android & iOS</span>
-              </div>
+              <RevealBlock immediate y={10} delay={0}>
+                <div className="flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                  <span className="font-mono font-medium text-blue-600 dark:text-sky-400 tabular-nums">
+                    {t(`Phiên bản v${release.version}`, `Release v${release.version}`)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>Windows</span>
+                  <span aria-hidden="true">·</span>
+                  <span>macOS</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Android & iOS</span>
+                </div>
+              </RevealBlock>
 
-              <h1 className="mt-5 font-display font-bold text-slate-950 dark:text-white text-[clamp(2.35rem,5vw,4.15rem)] leading-[1.06] tracking-[-0.035em] text-balance">
-                {t(
-                  'Trình duyệt tinh gọn cho công việc tốc độ cao.',
-                  'A streamlined browser built for high-speed work.'
-                )}
-              </h1>
+              <RevealBlock immediate y={14} delay={0.05}>
+                <h1 className="mt-3.5 font-display font-bold text-slate-950 dark:text-white text-[clamp(2.2rem,4.6vw,3.85rem)] leading-[1.06] tracking-[-0.035em] text-balance">
+                  {t(
+                    'Trình duyệt tinh gọn cho công việc tốc độ cao.',
+                    'A streamlined browser built for high-speed work.'
+                  )}
+                </h1>
+              </RevealBlock>
 
-              <p className="mt-6 text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">
-                {t(
-                  'iMix Browser kết hợp nhân Chromium siêu nhẹ với bộ công cụ thiết yếu tích hợp sẵn: chặn quảng cáo sạch sẽ, chia đôi màn hình đồng bộ cuộn, Email Ẩn Danh bắt OTP và đa hồ sơ tách biệt cookie.',
-                  'iMix Browser pairs a lightweight Chromium core with essential built-in tools: clean ad blocking, scroll-synced Split View, instant Temp Mail with auto-OTP, and isolated multi-profiles.'
-                )}
-              </p>
+              <RevealBlock immediate y={14} delay={0.1}>
+                <p className="mt-4 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">
+                  {t(
+                    'iMix Browser kết hợp nhân Chromium siêu nhẹ với bộ công cụ thiết yếu tích hợp sẵn: chặn quảng cáo sạch sẽ, chia đôi màn hình đồng bộ cuộn, Email Ẩn Danh bắt OTP và đa hồ sơ tách biệt cookie.',
+                    'iMix Browser pairs a lightweight Chromium core with essential built-in tools: clean ad blocking, scroll-synced Split View, instant Temp Mail with auto-OTP, and isolated multi-profiles.'
+                  )}
+                </p>
+              </RevealBlock>
 
               {/* Single Dominant Primary Split CTA + Quiet Secondary */}
-              <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
-                <div ref={osDropdownRef} className="relative inline-flex items-stretch">
-                  {currentPlatform.downloadUrl ? (
-                    <a
-                      href={currentPlatform.downloadUrl}
-                      download
-                      className="inline-flex items-center gap-2.5 pl-6 pr-5 py-3.5 rounded-l-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-sm sm:text-base font-semibold shadow-[0_12px_28px_-10px_rgba(37,99,235,0.55)] transition-all duration-200 whitespace-nowrap shrink-0"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>{currentPlatform.ctaLabel}</span>
-                    </a>
-                  ) : (
+              <RevealBlock immediate y={12} delay={0.15}>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <div ref={osDropdownRef} className="relative inline-flex items-stretch">
+                    {currentPlatform.downloadUrl ? (
+                      <a
+                        href={currentPlatform.downloadUrl}
+                        download
+                        className="inline-flex items-center gap-2 pl-5 pr-4 py-3 rounded-l-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-sm sm:text-base font-semibold shadow-[0_12px_28px_-10px_rgba(37,99,235,0.55)] transition-all duration-200 whitespace-nowrap shrink-0 active:scale-[0.99]"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>{currentPlatform.ctaLabel}</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => scrollToSection('tai-xuong')}
+                        className="inline-flex items-center gap-2 pl-5 pr-4 py-3 rounded-l-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-sm sm:text-base font-semibold shadow-[0_12px_28px_-10px_rgba(37,99,235,0.55)] transition-all duration-200 whitespace-nowrap shrink-0 active:scale-[0.99]"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>{currentPlatform.ctaLabel}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => scrollToSection('tai-xuong')}
-                      className="inline-flex items-center gap-2.5 pl-6 pr-5 py-3.5 rounded-l-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-sm sm:text-base font-semibold shadow-[0_12px_28px_-10px_rgba(37,99,235,0.55)] transition-all duration-200 whitespace-nowrap shrink-0"
+                      onClick={() => setOsMenuOpen((v) => !v)}
+                      aria-label={t('Chọn hệ điều hành khác', 'Choose another operating system')}
+                      aria-expanded={osMenuOpen}
+                      className="inline-flex items-center justify-center px-3 rounded-r-xl bg-violet-600 hover:bg-violet-500 border-l border-white/20 text-white shadow-[0_12px_28px_-10px_rgba(99,102,241,0.5)] transition-colors"
                     >
-                      <Download className="w-4 h-4" />
-                      <span>{currentPlatform.ctaLabel}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-150 ${osMenuOpen ? 'rotate-180' : ''}`}
+                      />
                     </button>
-                  )}
+
+                    <AnimatePresence>
+                      {osMenuOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                          transition={{ duration: 0.16, ease: PREMIUM_EASE }}
+                          className="absolute left-0 top-full mt-2 w-72 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-1.5 text-left z-30"
+                        >
+                          {platformOptions.map((opt) => {
+                            const active = opt.id === selectedPlatform;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPlatform(opt.id);
+                                  setOsMenuOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors ${
+                                  active
+                                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300'
+                                    : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
+                                }`}
+                              >
+                                <div>
+                                  <p className="text-sm font-semibold">{opt.label}</p>
+                                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    {opt.sublabel}
+                                  </p>
+                                </div>
+                                {active && <Check className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
 
                   <button
                     type="button"
-                    onClick={() => setOsMenuOpen((v) => !v)}
-                    aria-label={t('Chọn hệ điều hành khác', 'Choose another operating system')}
-                    aria-expanded={osMenuOpen}
-                    className="inline-flex items-center justify-center px-3.5 rounded-r-xl bg-violet-600 hover:bg-violet-500 border-l border-white/20 text-white shadow-[0_12px_28px_-10px_rgba(99,102,241,0.5)] transition-colors"
+                    onClick={() => onLaunchBrowser()}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-sm sm:text-base font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.99]"
                   >
-                    <ChevronDown
-                      className={`w-4 h-4 transition-transform duration-150 ${osMenuOpen ? 'rotate-180' : ''}`}
-                    />
+                    <span>{t('Trải nghiệm bản Web', 'Launch Web App')}</span>
+                    <ArrowUpRight className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                   </button>
-
-                  {osMenuOpen && (
-                    <div className="absolute left-0 top-full mt-2 w-72 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-1.5 text-left z-30">
-                      {platformOptions.map((opt) => {
-                        const active = opt.id === selectedPlatform;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedPlatform(opt.id);
-                              setOsMenuOpen(false);
-                            }}
-                            className={`w-full px-3.5 py-2.5 rounded-lg flex items-center justify-between gap-2 text-left transition-colors ${
-                              active
-                                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300'
-                                : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
-                            }`}
-                          >
-                            <div>
-                              <p className="text-sm font-semibold">{opt.label}</p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400">
-                                {opt.sublabel}
-                              </p>
-                            </div>
-                            {active && <Check className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onLaunchBrowser()}
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-sm sm:text-base font-semibold transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>{t('Trải nghiệm bản Web', 'Launch Web App')}</span>
-                  <ArrowUpRight className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                </button>
-              </div>
-
-              <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-                {t(
-                  'Miễn phí hoàn toàn · Tự động cập nhật trên Windows & macOS · Không yêu cầu thẻ tín dụng',
-                  '100% Free · Auto-updates on Windows & macOS · No credit card required'
-                )}
-              </p>
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                  {t(
+                    'Miễn phí hoàn toàn · Tự động cập nhật trên Windows & macOS · Không yêu cầu thẻ tín dụng',
+                    '100% Free · Auto-updates on Windows & macOS · No credit card required'
+                  )}
+                </p>
+              </RevealBlock>
             </div>
 
-            {/* Interactive Flagship Browser Showcase Stage */}
-            <div className="mt-12 lg:mt-16">
-              <LandingBrowserPreview onLaunchBrowser={onLaunchBrowser} />
-            </div>
+            {/* Interactive Flagship Browser Showcase Stage (Lazy-loaded with zero-CLS skeleton) */}
+            <RevealBlock immediate y={16} delay={0.18} className="mt-8 lg:mt-10">
+              <Suspense fallback={<PanelSkeleton variant="stage" />}>
+                <LandingBrowserPreview onLaunchBrowser={onLaunchBrowser} />
+              </Suspense>
+            </RevealBlock>
 
             {/* Full-Width 4-Column Quiet Proof Strip Below Hero */}
-            <div className="mt-12 pt-10 border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-2 lg:grid-cols-4 gap-8">
-              <div>
-                <p className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-slate-950 dark:text-white tabular-nums">
+            <StaggerGroup className="mt-8 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6">
+              <StaggerItem>
+                <p className="font-display font-bold text-2xl sm:text-[26px] tracking-tight text-slate-950 dark:text-white tabular-nums">
                   100%
                 </p>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <p className="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
                   {t(
                     'Nhân Chromium tương thích ngân hàng, Shopee & web app',
                     'Chromium engine compatible with banking, commerce & web apps'
                   )}
                 </p>
-              </div>
-              <div>
-                <p className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-slate-950 dark:text-white tabular-nums">
+              </StaggerItem>
+              <StaggerItem>
+                <p className="font-display font-bold text-2xl sm:text-[26px] tracking-tight text-slate-950 dark:text-white tabular-nums">
                   AES-256
                 </p>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <p className="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
                   {t(
                     'Mã hóa kho mật khẩu đầu cuối bảo vệ bằng mã PIN riêng',
                     'End-to-end encrypted password vault protected by your personal PIN'
                   )}
                 </p>
-              </div>
-              <div>
-                <p className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-slate-950 dark:text-white tabular-nums">
+              </StaggerItem>
+              <StaggerItem>
+                <p className="font-display font-bold text-2xl sm:text-[26px] tracking-tight text-slate-950 dark:text-white tabular-nums">
                   {t('15 phút', '15 min')}
                 </p>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <p className="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
                   {t(
                     'Tự động ngủ đông tab nền giúp giảm tiêu thụ RAM và pin',
                     'Automatic background tab sleeping cuts RAM & battery drain'
                   )}
                 </p>
-              </div>
-              <div>
-                <p className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-slate-950 dark:text-white tabular-nums">
+              </StaggerItem>
+              <StaggerItem>
+                <p className="font-display font-bold text-2xl sm:text-[26px] tracking-tight text-slate-950 dark:text-white tabular-nums">
                   {t('4 nền tảng', '4 platforms')}
                 </p>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <p className="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
                   {t(
                     'Đồng bộ dấu trang, ghi chú và phiên làm việc tức thì',
                     'Instant sync for bookmarks, notes, and active sessions'
                   )}
                 </p>
-              </div>
-            </div>
+              </StaggerItem>
+            </StaggerGroup>
           </div>
         </section>
 
         {/* 2. ASYMMETRIC EDITORIAL CAPABILITIES BENTO */}
         <section
           id="tinh-nang"
-          className="py-20 lg:py-28 bg-white dark:bg-[#0B1120] border-y border-slate-200/80 dark:border-slate-800/80"
+          className="imix-lazy-section py-11 lg:py-16 bg-white dark:bg-[#0B1120] border-y border-slate-200/80 dark:border-slate-800/80"
         >
-          <div className="max-w-6xl mx-auto px-5 sm:px-6 space-y-14">
-            <div className="max-w-2xl space-y-3">
+          <div className="max-w-6xl mx-auto px-5 sm:px-6 space-y-7 lg:space-y-9">
+            <RevealBlock className="max-w-2xl space-y-2">
               <p className="text-sm font-semibold text-blue-600 dark:text-sky-400">
                 {t('Công cụ làm việc tích hợp sẵn', 'Built-in productivity suite')}
               </p>
-              <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] text-slate-950 dark:text-white text-balance">
+              <h2 className="font-display font-bold text-2xl sm:text-3xl lg:text-[34px] tracking-[-0.03em] text-slate-950 dark:text-white text-balance">
                 {t(
                   'Thay thế hàng loạt tiện ích rời rạc bằng một trình duyệt duy nhất.',
                   'Replace a stack of scattered extensions with one cohesive browser.'
                 )}
               </h2>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
                 {t(
                   'Mọi thao tác lặp lại hằng ngày từ đối chiếu tài liệu, nhận mã OTP đến ghi chú bài giảng đều được thiết kế gọn ngay trên khung trình duyệt.',
                   'Everyday workflows—from side-by-side reviews and OTP capture to timestamped video notes—live neatly inside the browser frame.'
                 )}
               </p>
-            </div>
+            </RevealBlock>
 
             {/* Row 1: 7 + 5 Asymmetric Bento */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* 01. Marquee Editorial Card with Photography */}
-              <div className="lg:col-span-7 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] overflow-hidden flex flex-col justify-between">
-                <div className="p-7 sm:p-9 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
-                      01
-                    </span>
-                    <Columns2 className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+            <StaggerGroup className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+              {/* 01. Marquee Editorial Card with Progressive Lazy Photography */}
+              <StaggerItem className="lg:col-span-7 flex">
+                <SpotlightCard
+                  spotlightTint="cyan"
+                  className="w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] overflow-hidden flex flex-col justify-between"
+                >
+                  <div className="relative z-10 p-5 sm:p-6 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+                        01
+                      </span>
+                      <Columns2 className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                    </div>
+                    <h3 className="font-display font-bold text-xl sm:text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
+                      {t(
+                        'Chia đôi màn hình đồng bộ cuộn & Gói Tab .imix',
+                        'Scroll-Synced Split View & .imix Tab Packs'
+                      )}
+                    </h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                      {t(
+                        'Đặt hai trang web cạnh nhau ngay trong một cửa sổ để đối chiếu hợp đồng, báo giá hoặc dịch tài liệu song song. Khi hoàn tất nghiên cứu, đóng gói toàn bộ bộ tab thành một file .imix gửi cho đồng đội mở lên trong 1 cú nhấp.',
+                        'Place two websites side by side in a single window to compare contracts, quotes, or translations. When research is done, export the entire tab set as a .imix file your teammates can open in one click.'
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onLaunchBrowser('tabpack')}
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline pt-0.5"
+                    >
+                      <span>{t('Dùng thử Gói Tab .imix', 'Try .imix Tab Packs')}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
                   </div>
-                  <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
-                    {t(
-                      'Chia đôi màn hình đồng bộ cuộn & Gói Tab .imix',
-                      'Scroll-Synced Split View & .imix Tab Packs'
-                    )}
-                  </h3>
-                  <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                    {t(
-                      'Đặt hai trang web cạnh nhau ngay trong một cửa sổ để đối chiếu hợp đồng, báo giá hoặc dịch tài liệu song song. Khi hoàn tất nghiên cứu, đóng gói toàn bộ bộ tab thành một file .imix gửi cho đồng đội mở lên trong 1 cú nhấp.',
-                      'Place two websites side by side in a single window to compare contracts, quotes, or translations. When research is done, export the entire tab set as a .imix file your teammates can open in one click.'
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onLaunchBrowser('tabpack')}
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline pt-1"
-                  >
-                    <span>{t('Dùng thử Gói Tab .imix', 'Try .imix Tab Packs')}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
 
-                <div className="aspect-[16/9] w-full bg-slate-100 dark:bg-slate-950 border-t border-slate-200/80 dark:border-slate-800">
-                  {!imgFailed.workspace ? (
-                    <img
+                  <div className="aspect-[16/9] w-full bg-slate-100 dark:bg-slate-950 border-t border-slate-200/80 dark:border-slate-800">
+                    <LazyMediaImage
                       src={WORKSPACE_IMG}
                       alt={t(
                         'Không gian làm việc tối giản với máy tính chạy iMix Browser',
                         'Minimalist workspace desk running iMix Browser'
                       )}
-                      referrerPolicy="no-referrer"
-                      onError={() => setImgFailed((prev) => ({ ...prev, workspace: true }))}
-                      className="w-full h-full object-cover"
+                      fallback={
+                        <div className="w-full h-full flex items-center justify-center">
+                          <ImixLogo className="w-12 h-12" />
+                        </div>
+                      }
                     />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <ImixLogo className="w-12 h-12" />
-                    </div>
-                  )}
-                </div>
-              </div>
+                  </div>
+                </SpotlightCard>
+              </StaggerItem>
 
               {/* 02. Temp Mail & Auto OTP */}
-              <div className="lg:col-span-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-7 sm:p-9 flex flex-col justify-between gap-8">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
-                      02
-                    </span>
-                    <Mail className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-                  </div>
-                  <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
-                    {t(
-                      'Email Ẩn Danh tạo trong 1 giây & tự bắt mã OTP',
-                      '1-Second Disposable Email & Auto-OTP Catcher'
-                    )}
-                  </h3>
-                  <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {t(
-                      'Giữ hộp thư chính không còn thư rác mỗi khi đăng ký dùng thử phần mềm hoặc tải tài liệu. Hộp thư tự cập nhật mỗi 8 giây và nổi bật ngay mã xác thực OTP để sao chép tức thì.',
-                      'Keep spam out of your real inbox when signing up for trials or downloads. Your temporary inbox polls every 8 seconds and highlights incoming OTP codes for instant copy.'
-                    )}
-                  </p>
-                </div>
-
-                <div className="space-y-5 pt-6 border-t border-slate-200/80 dark:border-slate-800">
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {t('Thời gian khởi tạo', 'Setup time')}
+              <StaggerItem className="lg:col-span-5 flex">
+                <SpotlightCard
+                  spotlightTint="blue"
+                  className="w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-5 sm:p-6 flex flex-col justify-between gap-5"
+                >
+                  <div className="relative z-10 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+                        02
                       </span>
-                      <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {t('< 1 giây', '< 1 sec')}
-                      </span>
+                      <Mail className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {t('Chu kỳ quét mã OTP', 'OTP refresh cycle')}
-                      </span>
-                      <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {t('Mỗi 8 giây', 'Every 8s')}
-                      </span>
-                    </div>
+                    <h3 className="font-display font-bold text-xl sm:text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
+                      {t(
+                        'Email Ẩn Danh tạo trong 1 giây & tự bắt mã OTP',
+                        '1-Second Disposable Email & Auto-OTP Catcher'
+                      )}
+                    </h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {t(
+                        'Giữ hộp thư chính không còn thư rác mỗi khi đăng ký dùng thử phần mềm hoặc tải tài liệu. Hộp thư tự cập nhật mỗi 8 giây và nổi bật ngay mã xác thực OTP để sao chép tức thì.',
+                        'Keep spam out of your real inbox when signing up for trials or downloads. Your temporary inbox polls every 8 seconds and highlights incoming OTP codes for instant copy.'
+                      )}
+                    </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onLaunchBrowser('tempmail')}
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline"
-                  >
-                    <span>{t('Mở Email Ẩn Danh ngay', 'Open Temp Mail now')}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
+                  <div className="relative z-10 space-y-4 pt-4 border-t border-slate-200/80 dark:border-slate-800">
+                    <div className="space-y-1.5 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {t('Thời gian khởi tạo', 'Setup time')}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {t('< 1 giây', '< 1 sec')}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {t('Chu kỳ quét mã OTP', 'OTP refresh cycle')}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {t('Mỗi 8 giây', 'Every 8s')}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onLaunchBrowser('tempmail')}
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline"
+                    >
+                      <span>{t('Mở Email Ẩn Danh ngay', 'Open Temp Mail now')}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </SpotlightCard>
+              </StaggerItem>
+            </StaggerGroup>
 
             {/* Row 2: 5 + 7 Asymmetric Bento */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <StaggerGroup className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
               {/* 03. Demo Mode & Boss Key */}
-              <div className="lg:col-span-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-7 sm:p-9 flex flex-col justify-between gap-8">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
-                      03
-                    </span>
-                    <EyeOff className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+              <StaggerItem className="lg:col-span-5 flex">
+                <SpotlightCard
+                  spotlightTint="violet"
+                  className="w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-5 sm:p-6 flex flex-col justify-between gap-5"
+                >
+                  <div className="relative z-10 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+                        03
+                      </span>
+                      <EyeOff className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                    </div>
+                    <h3 className="font-display font-bold text-xl sm:text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
+                      {t(
+                        'Chia sẻ màn hình tự tin với Demo Mode',
+                        'Share your screen confidently with Demo Mode'
+                      )}
+                    </h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {t(
+                        'Nhấn Alt+M trước khi thuyết trình hoặc quay video hướng dẫn. iMix lập tức ẩn thanh dấu trang, che tên tab riêng tư và cho phép bạn kéo chuột làm mờ bất kỳ vùng số liệu nào.',
+                        'Hit Alt+M before presenting or recording a walkthrough. iMix hides your bookmark bar, masks private tab titles, and lets you draw blur shields over any sensitive numbers.'
+                      )}
+                    </p>
                   </div>
-                  <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
-                    {t(
-                      'Chia sẻ màn hình tự tin với Demo Mode',
-                      'Share your screen confidently with Demo Mode'
-                    )}
-                  </h3>
-                  <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {t(
-                      'Nhấn Alt+M trước khi thuyết trình hoặc quay video hướng dẫn. iMix lập tức ẩn thanh dấu trang, che tên tab riêng tư và cho phép bạn kéo chuột làm mờ bất kỳ vùng số liệu nào.',
-                      'Hit Alt+M before presenting or recording a walkthrough. iMix hides your bookmark bar, masks private tab titles, and lets you draw blur shields over any sensitive numbers.'
-                    )}
-                  </p>
-                </div>
 
-                <div className="pt-6 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4">
-                  <button
-                    type="button"
-                    onClick={() => onLaunchBrowser('demo')}
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline"
-                  >
-                    <span>{t('Bật thử Demo Mode', 'Try Demo Mode')}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                    Alt+M · Alt+B
-                  </span>
-                </div>
-              </div>
+                  <div className="relative z-10 pt-4 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4">
+                    <button
+                      type="button"
+                      onClick={() => onLaunchBrowser('demo')}
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline"
+                    >
+                      <span>{t('Bật thử Demo Mode', 'Try Demo Mode')}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                      Alt+M · Alt+B
+                    </span>
+                  </div>
+                </SpotlightCard>
+              </StaggerItem>
 
               {/* 04. Tab Snooze, YouTube Notes & Multi-Profile */}
-              <div className="lg:col-span-7 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-7 sm:p-9 flex flex-col justify-between gap-8">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
-                      04
-                    </span>
-                    <PlayCircle className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-                  </div>
-                  <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
-                    {t(
-                      'Ngủ đông tab nền, hẹn giờ Tab Snooze & Ghi chú Video',
-                      'Tab Sleeping, Tab Snooze & Video Timestamp Notes'
-                    )}
-                  </h3>
-                  <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                    {t(
-                      'Mở hàng chục tab làm việc mà máy tính vẫn nhẹ nhàng nhờ cơ chế tự động giải phóng RAM. Hẹn giờ đóng gọn các bài đọc dài để tự bật lại vào sáng mai, lưu ghi chú kèm đúng phút giây trên YouTube và học từ vựng bằng Flashcards tích hợp sẵn.',
-                      'Keep dozens of tabs open without slowing down your laptop thanks to automatic RAM release. Snooze long reads until tomorrow morning, capture timestamped YouTube notes, and review English Flashcards built right in.'
-                    )}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-slate-200/80 dark:border-slate-800">
-                  <div>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                      <Zap className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
-                      <span>{t('Ngủ đông tab', 'Tab Sleep')}</span>
+              <StaggerItem className="lg:col-span-7 flex">
+                <SpotlightCard
+                  spotlightTint="blue"
+                  className="w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-5 sm:p-6 flex flex-col justify-between gap-5"
+                >
+                  <div className="relative z-10 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+                        04
+                      </span>
+                      <PlayCircle className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                    <h3 className="font-display font-bold text-xl sm:text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
                       {t(
-                        'Giải phóng bộ nhớ cho các tab không tương tác',
-                        'Reclaim memory from idle background tabs'
+                        'Ngủ đông tab nền, hẹn giờ Tab Snooze & Ghi chú Video',
+                        'Tab Sleeping, Tab Snooze & Video Timestamp Notes'
+                      )}
+                    </h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                      {t(
+                        'Mở hàng chục tab làm việc mà máy tính vẫn nhẹ nhàng nhờ cơ chế tự động giải phóng RAM. Hẹn giờ đóng gọn các bài đọc dài để tự bật lại vào sáng mai, lưu ghi chú kèm đúng phút giây trên YouTube và học từ vựng bằng Flashcards tích hợp sẵn.',
+                        'Keep dozens of tabs open without slowing down your laptop thanks to automatic RAM release. Snooze long reads until tomorrow morning, capture timestamped YouTube notes, and review English Flashcards built right in.'
                       )}
                     </p>
                   </div>
 
-                  <div>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                      <AlarmClock className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
-                      <span>Tab Snooze</span>
+                  <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-200/80 dark:border-slate-800">
+                    <div>
+                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Zap className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+                        <span>{t('Ngủ đông tab', 'Tab Sleep')}</span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                        {t(
+                          'Giải phóng bộ nhớ cho các tab không tương tác',
+                          'Reclaim memory from idle background tabs'
+                        )}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                      {t(
-                        'Hẹn giờ tự mở lại trang đúng thời điểm cần xử lý',
-                        'Schedule tabs to reopen right when you need them'
-                      )}
-                    </p>
-                  </div>
 
-                  <div>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                      <PlayCircle className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
-                      <span>{t('Ghi chú Alt+N', 'Notes Alt+N')}</span>
+                    <div>
+                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <AlarmClock className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+                        <span>Tab Snooze</span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                        {t(
+                          'Hẹn giờ tự mở lại trang đúng thời điểm cần xử lý',
+                          'Schedule tabs to reopen right when you need them'
+                        )}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                      {t(
-                        'Lưu mốc thời gian video và xuất Markdown gọn gàng',
-                        'Capture video timestamps and export clean Markdown'
-                      )}
-                    </p>
+
+                    <div>
+                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <PlayCircle className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+                        <span>{t('Ghi chú Alt+N', 'Notes Alt+N')}</span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                        {t(
+                          'Lưu mốc thời gian video và xuất Markdown gọn gàng',
+                          'Capture video timestamps and export clean Markdown'
+                        )}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </div>
-            </div>
+                </SpotlightCard>
+              </StaggerItem>
+            </StaggerGroup>
           </div>
         </section>
 
         {/* 3. PRIVACY & SECURITY ARCHITECTURE (DARK OBSIDIAN EDITORIAL SPLIT) */}
-        <section id="bao-mat" className="py-20 lg:py-28 max-w-6xl mx-auto px-5 sm:px-6 space-y-20">
-          <div className="rounded-[28px] overflow-hidden bg-[#0B1120] border border-slate-800/90 grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            <div className="lg:col-span-5 aspect-[4/3] lg:aspect-auto lg:h-full bg-[#070B14] relative">
-              {!imgFailed.vault ? (
-                <img
+        <section
+          id="bao-mat"
+          className="imix-lazy-section py-11 lg:py-16 max-w-6xl mx-auto px-5 sm:px-6 space-y-10 lg:space-y-12"
+        >
+          <RevealBlock>
+            <div className="rounded-[24px] overflow-hidden bg-[#0B1120] border border-slate-800/90 grid grid-cols-1 lg:grid-cols-12 items-stretch">
+              <div className="lg:col-span-5 aspect-[4/3] lg:aspect-auto lg:h-full bg-[#070B14] relative">
+                <LazyMediaImage
                   src={VAULT_IMG}
                   alt={t(
                     'Kiến trúc bảo mật và mã hóa nhiều lớp trên iMix Browser',
                     'Multi-layer security and encryption architecture in iMix Browser'
                   )}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed((prev) => ({ ...prev, vault: true }))}
-                  className="w-full h-full object-cover"
+                  fallback={
+                    <div className="w-full h-full min-h-[240px] flex items-center justify-center">
+                      <Lock className="w-12 h-12 text-sky-400" />
+                    </div>
+                  }
                 />
-              ) : (
-                <div className="w-full h-full min-h-[280px] flex items-center justify-center">
-                  <Lock className="w-12 h-12 text-sky-400" />
-                </div>
-              )}
-            </div>
-
-            <div className="lg:col-span-7 p-8 sm:p-11 lg:p-14 flex flex-col justify-center space-y-6 text-white">
-              <div className="flex items-center gap-2 text-sm font-semibold text-sky-400">
-                <ShieldCheck className="w-4 h-4" />
-                <span>{t('Kiến trúc riêng tư mặc định', 'Privacy by default')}</span>
               </div>
 
-              <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] leading-tight text-balance">
-                {t(
-                  'Duyệt web sạch bóng quảng cáo, kiểm soát trọn vẹn từng dấu vết.',
-                  'Browse ad-free with complete control over every footprint.'
-                )}
-              </h2>
+              <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-center space-y-4 text-white">
+                <div className="flex items-center gap-2 text-sm font-semibold text-sky-400">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>{t('Kiến trúc riêng tư mặc định', 'Privacy by default')}</span>
+                </div>
 
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                {t(
-                  'iMix lọc trình theo dõi và quảng cáo ngay ở tầng kết nối trước khi trang web kịp tải xuống, giúp báo điện tử và video phát mượt hơn đồng thời bảo vệ dữ liệu cá nhân của bạn.',
-                  'iMix blocks trackers and intrusive ads at the network layer before pages even render—making articles and videos load noticeably faster while protecting your privacy.'
-                )}
-              </p>
+                <h2 className="font-display font-bold text-2xl sm:text-3xl tracking-[-0.03em] leading-tight text-balance">
+                  {t(
+                    'Duyệt web sạch bóng quảng cáo, kiểm soát trọn vẹn từng dấu vết.',
+                    'Browse ad-free with complete control over every footprint.'
+                  )}
+                </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-slate-800">
-                <div className="space-y-1.5">
-                  <p className="text-sm font-semibold text-white">
-                    {t('Đốt cookie riêng từng trang', 'Per-site cookie burn')}
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    {t(
-                      'Xóa sạch phiên đăng nhập chỉ trên 1 trang đang xem mà không ảnh hưởng các tab khác.',
-                      'Wipe session cookies for the active site alone without logging you out elsewhere.'
-                    )}
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  <p className="text-sm font-semibold text-white">
-                    {t('Tự làm sạch đường link', 'Automatic tracking cleaner')}
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    {t(
-                      'Loại bỏ tự động tham số theo dõi utm và fbclid mỗi khi bạn sao chép địa chỉ web.',
-                      'Strip utm, fbclid, and referral parameters automatically whenever you copy a link.'
-                    )}
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  <p className="text-sm font-semibold text-white">
-                    {t('Kho mật khẩu AES-256', 'AES-256 Password Vault')}
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    {t(
-                      'Mã hóa đầu cuối và chỉ mở khóa khi nhập đúng mã PIN riêng của bạn.',
-                      'End-to-end encrypted storage unlocked exclusively with your personal PIN.'
-                    )}
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  <p className="text-sm font-semibold text-white">
-                    {t('Khóa trình duyệt & Boss Key', 'PIN Lock & Boss Key')}
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    {t(
-                      'Chuyển nhanh màn hình làm việc với phím tắt Alt+B khi rời khỏi bàn máy tính.',
-                      'Instantly switch to a clean decoy screen with Alt+B whenever you step away.'
-                    )}
-                  </p>
+                <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                  {t(
+                    'iMix lọc trình theo dõi và quảng cáo ngay ở tầng kết nối trước khi trang web kịp tải xuống, giúp báo điện tử và video phát mượt hơn đồng thời bảo vệ dữ liệu cá nhân của bạn.',
+                    'iMix blocks trackers and intrusive ads at the network layer before pages even render—making articles and videos load noticeably faster while protecting your privacy.'
+                  )}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-800">
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-white">
+                      {t('Đốt cookie riêng từng trang', 'Per-site cookie burn')}
+                    </p>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {t(
+                        'Xóa sạch phiên đăng nhập chỉ trên 1 trang đang xem mà không ảnh hưởng các tab khác.',
+                        'Wipe session cookies for the active site alone without logging you out elsewhere.'
+                      )}
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-white">
+                      {t('Tự làm sạch đường link', 'Automatic tracking cleaner')}
+                    </p>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {t(
+                        'Loại bỏ tự động tham số theo dõi utm và fbclid mỗi khi bạn sao chép địa chỉ web.',
+                        'Strip utm, fbclid, and referral parameters automatically whenever you copy a link.'
+                      )}
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-white">
+                      {t('Kho mật khẩu AES-256', 'AES-256 Password Vault')}
+                    </p>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {t(
+                        'Mã hóa đầu cuối và chỉ mở khóa khi nhập đúng mã PIN riêng của bạn.',
+                        'End-to-end encrypted storage unlocked exclusively with your personal PIN.'
+                      )}
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-white">
+                      {t('Khóa trình duyệt & Boss Key', 'PIN Lock & Boss Key')}
+                    </p>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {t(
+                        'Chuyển nhanh màn hình làm việc với phím tắt Alt+B khi rời khỏi bàn máy tính.',
+                        'Instantly switch to a clean decoy screen with Alt+B whenever you step away.'
+                      )}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </RevealBlock>
 
           {/* Quantified Comparison Proof Table (Adjacent to claims) */}
-          <div id="so-sanh" className="space-y-8">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div className="space-y-2 max-w-2xl">
+          <RevealBlock className="space-y-5">
+            <div id="so-sanh" className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+              <div className="space-y-1.5 max-w-2xl">
                 <p className="text-sm font-semibold text-blue-600 dark:text-sky-400">
                   {t('So sánh thực tế', 'Side-by-side comparison')}
                 </p>
@@ -1273,29 +1362,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               <table className="w-full text-left border-collapse min-w-[640px]">
                 <thead>
                   <tr className="border-b border-slate-200/90 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    <th className="py-4 px-6">{t('Tính năng cốt lõi', 'Core capability')}</th>
-                    <th className="py-4 px-6 text-slate-950 dark:text-white bg-blue-50/60 dark:bg-blue-950/25">
+                    <th className="py-3 px-4 sm:px-5">{t('Tính năng cốt lõi', 'Core capability')}</th>
+                    <th className="py-3 px-4 sm:px-5 text-slate-950 dark:text-white bg-blue-50/60 dark:bg-blue-950/25">
                       iMix Browser
                     </th>
-                    <th className="py-4 px-6">
+                    <th className="py-3 px-4 sm:px-5">
                       {t('Trình duyệt mặc định', 'Standard browsers')}
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-sm">
                   {comparisonRows.map((row) => (
-                    <tr key={row.capability}>
-                      <td className="py-4 px-6 font-medium text-slate-900 dark:text-slate-100">
+                    <tr
+                      key={row.capability}
+                      className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/50"
+                    >
+                      <td className="py-3 px-4 sm:px-5 font-medium text-slate-900 dark:text-slate-100">
                         {row.capability}
                       </td>
-                      <td className="py-4 px-6 bg-blue-50/40 dark:bg-blue-950/15">
-                        <div className="flex items-start gap-2.5 text-slate-900 dark:text-white">
+                      <td className="py-3 px-4 sm:px-5 bg-blue-50/40 dark:bg-blue-950/15">
+                        <div className="flex items-start gap-2 text-slate-900 dark:text-white">
                           <Check className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0 mt-0.5" />
                           <span>{row.imix}</span>
                         </div>
                       </td>
-                      <td className="py-4 px-6 text-slate-500 dark:text-slate-400">
-                        <div className="flex items-start gap-2.5">
+                      <td className="py-3 px-4 sm:px-5 text-slate-500 dark:text-slate-400">
+                        <div className="flex items-start gap-2">
                           {row.defaultIncluded ? (
                             <Check className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                           ) : (
@@ -1309,218 +1401,234 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                 </tbody>
               </table>
             </div>
-          </div>
+          </RevealBlock>
         </section>
 
         {/* 4. MULTI-DEVICE ECOSYSTEM & OFFICIAL DOWNLOAD HUB */}
         <section
           id="tai-xuong"
-          className="py-20 lg:py-28 bg-white dark:bg-[#0B1120] border-t border-slate-200/80 dark:border-slate-800/80"
+          ref={downloadSectionRef}
+          className="imix-lazy-section py-11 lg:py-16 bg-white dark:bg-[#0B1120] border-t border-slate-200/80 dark:border-slate-800/80"
         >
-          <div className="max-w-6xl mx-auto px-5 sm:px-6 space-y-14">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
-              <div className="lg:col-span-5 flex flex-col justify-center space-y-4">
-                <p className="text-sm font-semibold text-blue-600 dark:text-sky-400 tabular-nums">
-                  {t(`Phát hành chính thức · v${release.version}`, `Official release · v${release.version}`)}
-                </p>
-                <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] text-slate-950 dark:text-white text-balance">
-                  {t(
-                    'Một tài khoản duy nhất, đồng bộ liền mạch trên mọi màn hình.',
-                    'One account, synced seamlessly across every screen.'
-                  )}
-                </h2>
-                <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {t(
-                    'Đăng nhập bằng tài khoản Google để mang theo dấu trang, lịch sử, ghi chú và kho mật khẩu từ máy tính văn phòng sang điện thoại di động.',
-                    'Sign in with Google to carry your bookmarks, history, notes, and encrypted vault effortlessly between your office desktop and phone.'
-                  )}
-                </p>
-              </div>
+          <div className="max-w-6xl mx-auto px-5 sm:px-6 space-y-8 lg:space-y-10">
+            <RevealBlock>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+                <div className="lg:col-span-5 flex flex-col justify-center space-y-3">
+                  <p className="text-sm font-semibold text-blue-600 dark:text-sky-400 tabular-nums">
+                    {t(`Phát hành chính thức · v${release.version}`, `Official release · v${release.version}`)}
+                  </p>
+                  <h2 className="font-display font-bold text-2xl sm:text-3xl lg:text-[34px] tracking-[-0.03em] text-slate-950 dark:text-white text-balance">
+                    {t(
+                      'Một tài khoản duy nhất, đồng bộ liền mạch trên mọi màn hình.',
+                      'One account, synced seamlessly across every screen.'
+                    )}
+                  </h2>
+                  <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {t(
+                      'Đăng nhập bằng tài khoản Google để mang theo dấu trang, lịch sử, ghi chú và kho mật khẩu từ máy tính văn phòng sang điện thoại di động.',
+                      'Sign in with Google to carry your bookmarks, history, notes, and encrypted vault effortlessly between your office desktop and phone.'
+                    )}
+                  </p>
+                </div>
 
-              <div className="lg:col-span-7">
-                <div className="aspect-[16/9] lg:h-full rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 bg-slate-100 dark:bg-slate-950">
-                  {!imgFailed.ecosystem ? (
-                    <img
+                <div className="lg:col-span-7">
+                  <div className="aspect-[16/9] lg:h-full rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 bg-slate-100 dark:bg-slate-950">
+                    <LazyMediaImage
                       src={ECOSYSTEM_IMG}
                       alt={t(
                         'Hệ sinh thái iMix Browser đồng bộ giữa máy tính xách tay, máy tính bảng và điện thoại',
                         'iMix Browser ecosystem synced across laptop, tablet, and smartphone'
                       )}
-                      referrerPolicy="no-referrer"
-                      onError={() => setImgFailed((prev) => ({ ...prev, ecosystem: true }))}
-                      className="w-full h-full object-cover"
+                      fallback={
+                        <div className="w-full h-full flex items-center justify-center">
+                          <ImixLogo className="w-12 h-12" />
+                        </div>
+                      }
                     />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <ImixLogo className="w-12 h-12" />
-                    </div>
-                  )}
+                  </div>
                 </div>
               </div>
-            </div>
+            </RevealBlock>
 
             {/* 3-Platform Download Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <StaggerGroup className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
               {/* Windows */}
-              <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-7 flex flex-col justify-between gap-7">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Monitor className="w-5 h-5 text-blue-600 dark:text-sky-400" />
-                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      v{release.version}
-                    </span>
-                  </div>
-                  <h3 className="font-display font-bold text-xl text-slate-950 dark:text-white">
-                    Windows
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {t('Windows 10 / 11 (64-bit) · Tự động cập nhật', 'Windows 10 / 11 (64-bit) · Auto-updates')}
-                  </p>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {t(
-                      'Cài đặt gọn trong vài giây với biểu tượng trên Desktop, Start Menu và thanh Taskbar.',
-                      'Installs cleanly in seconds with native Desktop, Start Menu, and Taskbar integration.'
-                    )}
-                  </p>
-                </div>
-
-                <div className="space-y-2.5">
-                  <a
-                    href={release.windowsExeUrl}
-                    download
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>{t('Tải bản Windows (.exe)', 'Download Windows (.exe)')}</span>
-                  </a>
-                  <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 font-mono truncate">
-                    {release.windowsArtifact}
-                  </p>
-                </div>
-              </div>
-
-              {/* macOS */}
-              <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-7 flex flex-col justify-between gap-7">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Laptop className="w-5 h-5 text-blue-600 dark:text-sky-400" />
-                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      v{release.version}
-                    </span>
-                  </div>
-                  <h3 className="font-display font-bold text-xl text-slate-950 dark:text-white">
-                    macOS
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    macOS 12+ · Apple Silicon & Intel
-                  </p>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {t(
-                      'Kéo thả vào Applications chuẩn macOS, tối ưu tăng tốc phần cứng và tiết kiệm pin cho MacBook.',
-                      'Drag-and-drop into Applications with hardware acceleration and MacBook battery efficiency.'
-                    )}
-                  </p>
-                </div>
-
-                <div className="space-y-2.5">
-                  <a
-                    href={release.macArmDmgUrl}
-                    download
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-950 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>{t('Tải Mac Apple Silicon', 'Download Apple Silicon')}</span>
-                  </a>
-                  <div className="text-center">
-                    <a
-                      href={release.macIntelDmgUrl}
-                      download
-                      className="text-xs font-medium text-blue-600 dark:text-sky-400 hover:underline"
-                    >
-                      {t('Hoặc tải bản Mac chip Intel (.dmg)', 'Or download for Intel Mac (.dmg)')}
-                    </a>
-                  </div>
-                </div>
-              </div>
-
-              {/* Android & iOS */}
-              <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-7 flex flex-col justify-between gap-6">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2.5">
-                      <TabletSmartphone className="w-5 h-5 text-blue-600 dark:text-sky-400" />
+              <StaggerItem className="flex">
+                <SpotlightCard
+                  spotlightTint="cyan"
+                  className="w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-5 sm:p-6 flex flex-col justify-between gap-5"
+                >
+                  <div className="relative z-10 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <Monitor className="w-5 h-5 text-blue-600 dark:text-sky-400" />
                       <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                         v{release.version}
                       </span>
                     </div>
-                    <h3 className="font-display font-bold text-xl text-slate-950 dark:text-white">
-                      Android & iOS
+                    <h3 className="font-display font-bold text-lg sm:text-xl text-slate-950 dark:text-white">
+                      Windows
                     </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t('Quét QR để mở nhanh trên điện thoại. Với iPhone/iPad: chọn Chia sẻ', 'Scan QR to open on mobile. On iPhone/iPad: tap Share')}{' '}
-                      <Share className="inline w-3 h-3 text-blue-600 dark:text-sky-400 -mt-0.5" /> →{' '}
-                      {t('Thêm vào Màn hình chính.', 'Add to Home Screen.')}
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t('Windows 10 / 11 (64-bit) · Tự động cập nhật', 'Windows 10 / 11 (64-bit) · Auto-updates')}
+                    </p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {t(
+                        'Cài đặt gọn trong vài giây với biểu tượng trên Desktop, Start Menu và thanh Taskbar.',
+                        'Installs cleanly in seconds with native Desktop, Start Menu, and Taskbar integration.'
+                      )}
                     </p>
                   </div>
 
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 shrink-0">
-                    {qrDataUrl ? (
-                      <img
-                        src={qrDataUrl}
-                        alt={t('Mã QR mở nhanh iMix Browser trên điện thoại', 'QR code to open iMix Browser on mobile')}
-                        className="w-20 h-20 rounded"
-                      />
-                    ) : (
-                      <div className="w-20 h-20 flex items-center justify-center text-slate-400">
-                        <QrCode className="w-7 h-7" />
-                      </div>
-                    )}
+                  <div className="relative z-10 space-y-2">
+                    <a
+                      href={release.windowsExeUrl}
+                      download
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{t('Tải bản Windows (.exe)', 'Download Windows (.exe)')}</span>
+                    </a>
+                    <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 font-mono truncate">
+                      {release.windowsArtifact}
+                    </p>
                   </div>
-                </div>
+                </SpotlightCard>
+              </StaggerItem>
 
-                <div className="space-y-2.5">
-                  <a
-                    href={release.androidApkUrl}
-                    download
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-950 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>{t('Tải bản Android (.apk)', 'Download Android (.apk)')}</span>
-                  </a>
+              {/* macOS */}
+              <StaggerItem className="flex">
+                <SpotlightCard
+                  spotlightTint="blue"
+                  className="w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-5 sm:p-6 flex flex-col justify-between gap-5"
+                >
+                  <div className="relative z-10 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <Laptop className="w-5 h-5 text-blue-600 dark:text-sky-400" />
+                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        v{release.version}
+                      </span>
+                    </div>
+                    <h3 className="font-display font-bold text-lg sm:text-xl text-slate-950 dark:text-white">
+                      macOS
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      macOS 12+ · Apple Silicon & Intel
+                    </p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {t(
+                        'Kéo thả vào Applications chuẩn macOS, tối ưu tăng tốc phần cứng và tiết kiệm pin cho MacBook.',
+                        'Drag-and-drop into Applications with hardware acceleration and MacBook battery efficiency.'
+                      )}
+                    </p>
+                  </div>
 
-                  <div className="flex items-center justify-center gap-4 text-xs">
-                    {isInstallable && (
+                  <div className="relative z-10 space-y-2">
+                    <a
+                      href={release.macArmDmgUrl}
+                      download
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-950 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{t('Tải Mac Apple Silicon', 'Download Apple Silicon')}</span>
+                    </a>
+                    <div className="text-center">
+                      <a
+                        href={release.macIntelDmgUrl}
+                        download
+                        className="text-xs font-medium text-blue-600 dark:text-sky-400 hover:underline"
+                      >
+                        {t('Hoặc tải bản Mac chip Intel (.dmg)', 'Or download for Intel Mac (.dmg)')}
+                      </a>
+                    </div>
+                  </div>
+                </SpotlightCard>
+              </StaggerItem>
+
+              {/* Android & iOS */}
+              <StaggerItem className="flex">
+                <SpotlightCard
+                  spotlightTint="violet"
+                  className="w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-[#FAFAFC] dark:bg-[#0E1629] p-5 sm:p-6 flex flex-col justify-between gap-5"
+                >
+                  <div className="relative z-10 flex items-start justify-between gap-3">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <TabletSmartphone className="w-5 h-5 text-blue-600 dark:text-sky-400" />
+                        <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                          v{release.version}
+                        </span>
+                      </div>
+                      <h3 className="font-display font-bold text-lg sm:text-xl text-slate-950 dark:text-white">
+                        Android & iOS
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        {t('Quét QR để mở nhanh trên điện thoại. Với iPhone/iPad: chọn Chia sẻ', 'Scan QR to open on mobile. On iPhone/iPad: tap Share')}{' '}
+                        <Share className="inline w-3 h-3 text-blue-600 dark:text-sky-400 -mt-0.5" /> →{' '}
+                        {t('Thêm vào Màn hình chính.', 'Add to Home Screen.')}
+                      </p>
+                    </div>
+
+                    <div className="p-1.5 rounded-xl bg-white border border-slate-200 shrink-0">
+                      {qrDataUrl ? (
+                        <img
+                          src={qrDataUrl}
+                          alt={t('Mã QR mở nhanh iMix Browser trên điện thoại', 'QR code to open iMix Browser on mobile')}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-20 h-20 rounded imix-pop-in"
+                        />
+                      ) : (
+                        <div className="w-20 h-20 flex items-center justify-center text-slate-400 rounded imix-shimmer">
+                          <QrCode className="w-7 h-7" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="relative z-10 space-y-2">
+                    <a
+                      href={release.androidApkUrl}
+                      download
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-950 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{t('Tải bản Android (.apk)', 'Download Android (.apk)')}</span>
+                    </a>
+
+                    <div className="flex items-center justify-center gap-4 text-xs">
+                      {isInstallable && (
+                        <button
+                          type="button"
+                          onClick={() => void install()}
+                          className="font-semibold text-blue-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
+                        >
+                          <Smartphone className="w-3.5 h-3.5" />
+                          <span>{t('Cài 1 chạm', '1-Tap Install')}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => void install()}
-                        className="font-semibold text-blue-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
+                        onClick={handleCopyMobileLink}
+                        className="font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-sky-400 inline-flex items-center gap-1"
                       >
-                        <Smartphone className="w-3.5 h-3.5" />
-                        <span>{t('Cài 1 chạm', '1-Tap Install')}</span>
+                        {copiedLink ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {copiedLink
+                            ? t('Đã chép liên kết', 'Link copied')
+                            : t('Chép link cài đặt', 'Copy install link')}
+                        </span>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleCopyMobileLink}
-                      className="font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-sky-400 inline-flex items-center gap-1"
-                    >
-                      {copiedLink ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {copiedLink
-                          ? t('Đã chép liên kết', 'Link copied')
-                          : t('Chép link cài đặt', 'Copy install link')}
-                      </span>
-                    </button>
+                    </div>
                   </div>
-                </div>
-              </div>
-            </div>
+                </SpotlightCard>
+              </StaggerItem>
+            </StaggerGroup>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400">
               <span>
                 {t(
                   'Bản phát hành chính thức có chữ ký kiểm tra bản dựng tự động',
@@ -1540,13 +1648,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               </a>
             </div>
 
-            {/* Concise Editorial FAQ */}
-            <div className="pt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
-              <div className="lg:col-span-4 space-y-2">
+            {/* Concise Editorial FAQ with smooth AnimatePresence reveal */}
+            <RevealBlock className="pt-4 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+              <div className="lg:col-span-4 space-y-1.5">
                 <p className="text-sm font-semibold text-blue-600 dark:text-sky-400">
                   {t('Câu hỏi thường gặp', 'Frequently asked questions')}
                 </p>
-                <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight">
+                <h3 className="font-display font-bold text-xl sm:text-2xl text-slate-950 dark:text-white tracking-tight">
                   {t('Giải đáp nhanh trước khi bắt đầu', 'Quick answers before you start')}
                 </h3>
               </div>
@@ -1560,90 +1668,103 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                         type="button"
                         onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
                         aria-expanded={isOpen}
-                        className="w-full py-5 flex items-center justify-between gap-4 text-left"
+                        className="w-full py-3.5 flex items-center justify-between gap-4 text-left"
                       >
-                        <span className="font-display font-semibold text-base text-slate-950 dark:text-white">
+                        <span className="font-display font-semibold text-sm sm:text-base text-slate-950 dark:text-white">
                           {item.q}
                         </span>
                         <ChevronDown
-                          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
+                          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
                             isOpen ? 'rotate-180 text-blue-600 dark:text-sky-400' : ''
                           }`}
                         />
                       </button>
-                      {isOpen && (
-                        <p className="pb-5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                          {item.a}
-                        </p>
-                      )}
+                      <AnimatePresence initial={false}>
+                        {isOpen && (
+                          <motion.div
+                            key="faq-answer"
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.22, ease: PREMIUM_EASE }}
+                            className="overflow-hidden"
+                          >
+                            <p className="pb-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
+                              {item.a}
+                            </p>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </RevealBlock>
           </div>
         </section>
 
         {/* 5. OBSIDIAN CLOSING CONVERSION STAGE */}
-        <section className="py-16 lg:py-24 px-5 sm:px-6">
-          <div className="max-w-6xl mx-auto rounded-[28px] bg-[#0B1120] border border-slate-800/90 p-9 sm:p-14 lg:p-18 text-center text-white relative overflow-hidden">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_60%_at_50%_0%,rgba(37,99,235,0.28),transparent_70%)]"
-            />
-            <div className="relative max-w-2xl mx-auto space-y-6">
-              <div className="inline-flex">
-                <ImixLogo className="w-12 h-12" />
-              </div>
-              <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] text-balance">
-                {t(
-                  'Bắt đầu trải nghiệm duyệt web gọn gàng và nhanh hơn ngay hôm nay.',
-                  'Experience a cleaner, faster way to browse today.'
-                )}
-              </h2>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                {t(
-                  'Tải miễn phí bộ cài chính thức cho Windows và macOS, hoặc khởi chạy ngay bản Web không cần cài đặt.',
-                  'Download the official free installer for Windows and macOS, or jump straight into the Web edition with zero install.'
-                )}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
-                {currentPlatform.downloadUrl ? (
-                  <a
-                    href={currentPlatform.downloadUrl}
-                    download
-                    className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-sm sm:text-base font-semibold shadow-[0_12px_28px_-10px_rgba(37,99,235,0.65)] transition-all duration-200 whitespace-nowrap shrink-0"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>{currentPlatform.ctaLabel}</span>
-                  </a>
-                ) : (
+        <section className="imix-lazy-section py-9 lg:py-12 px-5 sm:px-6">
+          <RevealBlock>
+            <div className="max-w-6xl mx-auto rounded-[24px] bg-[#0B1120] border border-slate-800/90 p-7 sm:p-10 lg:p-12 text-center text-white relative overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_60%_at_50%_0%,rgba(37,99,235,0.28),transparent_70%)]"
+              />
+              <div className="relative max-w-2xl mx-auto space-y-4">
+                <div className="inline-flex">
+                  <ImixLogo className="w-11 h-11" />
+                </div>
+                <h2 className="font-display font-bold text-2xl sm:text-3xl lg:text-4xl tracking-[-0.03em] text-balance">
+                  {t(
+                    'Bắt đầu trải nghiệm duyệt web gọn gàng và nhanh hơn ngay hôm nay.',
+                    'Experience a cleaner, faster way to browse today.'
+                  )}
+                </h2>
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                  {t(
+                    'Tải miễn phí bộ cài chính thức cho Windows và macOS, hoặc khởi chạy ngay bản Web không cần cài đặt.',
+                    'Download the official free installer for Windows and macOS, or jump straight into the Web edition with zero install.'
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  {currentPlatform.downloadUrl ? (
+                    <a
+                      href={currentPlatform.downloadUrl}
+                      download
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-sm sm:text-base font-semibold shadow-[0_12px_28px_-10px_rgba(37,99,235,0.65)] transition-all duration-200 whitespace-nowrap shrink-0 active:scale-[0.99]"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{currentPlatform.ctaLabel}</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => scrollToSection('tai-xuong')}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-sm sm:text-base font-semibold shadow-[0_12px_28px_-10px_rgba(37,99,235,0.65)] transition-all duration-200 whitespace-nowrap shrink-0 active:scale-[0.99]"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{currentPlatform.ctaLabel}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => scrollToSection('tai-xuong')}
-                    className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-sm sm:text-base font-semibold shadow-[0_12px_28px_-10px_rgba(37,99,235,0.65)] transition-all duration-200 whitespace-nowrap shrink-0"
+                    onClick={() => onLaunchBrowser()}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm sm:text-base font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.99]"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>{currentPlatform.ctaLabel}</span>
+                    <span>{t('Mở iMix Web', 'Open iMix Web')}</span>
+                    <ArrowRight className="w-4 h-4" />
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => onLaunchBrowser()}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm sm:text-base font-semibold transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>{t('Mở iMix Web', 'Open iMix Web')}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                </div>
               </div>
             </div>
-          </div>
+          </RevealBlock>
         </section>
       </main>
 
       {/* QUIET EDITORIAL FOOTER */}
-      <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-9">
+      <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-6">
         <div className="max-w-6xl mx-auto px-5 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex flex-wrap items-center gap-2.5">
             <ImixLogo className="w-4 h-4" />
@@ -1654,7 +1775,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             <span>© {new Date().getFullYear()} iMix</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6">
+          <div className="flex flex-wrap items-center gap-5">
             <button
               type="button"
               onClick={() => scrollToSection('tinh-nang')}
@@ -1694,5 +1815,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
         </div>
       </footer>
     </div>
+    </MotionConfig>
   );
 };

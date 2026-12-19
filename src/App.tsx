@@ -115,18 +115,14 @@ import {
 } from './components/PomodoroModal';
 import { useCloudSync } from './hooks/useCloudSync';
 import { WebViewport } from './components/WebViewport';
-import { SidePanels } from './components/SidePanels';
 import { SiteFavicon } from './components/SiteFavicon';
 import { ImixLogo, IMIX_AVATAR_URL } from './components/ImixLogo';
+import { PanelSkeleton } from './components/PremiumMotion';
 import { useLanguage } from './contexts/LanguageContext';
 import { InstallAppButton, OfflineIndicator } from './components/InstallAppModal';
-import {
-  SelectionSmartPopup,
-  type TextSelectionPayload,
-} from './components/SelectionSmartPopup';
-import { MiniAppSidebar, type MiniAppId } from './components/MiniAppSidebar';
+import type { TextSelectionPayload } from './components/SelectionSmartPopup';
+import type { MiniAppId } from './components/MiniAppSidebar';
 import { MobileBottomBar } from './components/MobileBottomBar';
-import { MobileTabSwitcher } from './components/MobileTabSwitcher';
 import {
   loadFlashcards,
   loadFlashcardStreak,
@@ -178,11 +174,10 @@ import {
   type GestureActionId,
 } from './lib/mouseGestures';
 import type { MediaControlPayload } from './components/MiniToolsPanel';
-import {
-  BrowserSettingsView,
-  type SearchEngineId,
-  type SettingsSectionId,
-  type StartupBehavior,
+import type {
+  SearchEngineId,
+  SettingsSectionId,
+  StartupBehavior,
 } from './components/BrowserSettingsView';
 import {
   buildTaskbarBadgeDataUrl,
@@ -210,6 +205,21 @@ import {
 } from './lib/listenQueue';
 
 // Code-split on-demand modals, drawers, and secondary views for instant browser startup
+const BrowserSettingsView = lazy(() =>
+  import('./components/BrowserSettingsView').then((m) => ({ default: m.BrowserSettingsView }))
+);
+const SidePanels = lazy(() =>
+  import('./components/SidePanels').then((m) => ({ default: m.SidePanels }))
+);
+const MiniAppSidebar = lazy(() =>
+  import('./components/MiniAppSidebar').then((m) => ({ default: m.MiniAppSidebar }))
+);
+const MobileTabSwitcher = lazy(() =>
+  import('./components/MobileTabSwitcher').then((m) => ({ default: m.MobileTabSwitcher }))
+);
+const SelectionSmartPopup = lazy(() =>
+  import('./components/SelectionSmartPopup').then((m) => ({ default: m.SelectionSmartPopup }))
+);
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
@@ -3172,47 +3182,49 @@ export default function App() {
 
   const renderSettingsView = useCallback(
     () => (
-      <BrowserSettingsView
-        settings={settings}
-        user={cloud.user}
-        syncStatus={cloud.syncStatus}
-        devices={cloud.devices}
-        profiles={profiles}
-        activeProfile={activeProfile}
-        totalAdsBlocked={cloud.totalAdsBlocked}
-        hasPin={Boolean(storedPin)}
-        miniAppRailVisible={miniAppRailVisible}
-        searchEngine={searchEngine}
-        startupBehavior={startupBehavior}
-        startupUrls={startupUrls}
-        initialSection={settingsInitialSection}
-        routingRules={routingRules}
-        bookmarks={cloud.bookmarks}
-        onUpdateSettings={cloud.updateSettings}
-        onSetMiniAppRailVisible={setMiniAppRailVisible}
-        onSetSearchEngine={setSearchEngine}
-        onSetStartupBehavior={setStartupBehavior}
-        onSetStartupUrls={setStartupUrls}
-        onUseCurrentTabsAsStartup={handleUseCurrentTabsAsStartup}
-        onImportBookmarks={handleImportBookmarks}
-        onResetSettings={handleResetSettings}
-        onSelectProfile={handleSelectProfile}
-        onCreateProfile={handleCreateProfile}
-        onDeleteProfile={handleDeleteProfile}
-        onUpdateProfileProxy={handleUpdateProfileProxy}
-        onAddRoutingRule={handleAddRoutingRule}
-        onToggleRoutingRule={handleToggleRoutingRule}
-        onDeleteRoutingRule={handleDeleteRoutingRule}
-        onSignInGoogle={cloud.signInWithGoogle}
-        onSwitchGoogleAccount={cloud.switchGoogleAccount}
-        onSignOut={cloud.signOutAccount}
-        onClearHistory={cloud.clearHistory}
-        onTriggerLock={handleTriggerLock}
-        onOpenPasswords={() => setSidePanel('passwords')}
-        onOpenDownloads={() => setDownloadsOpen(true)}
-        onExportFullBackup={handleExportFullBackup}
-        onImportFullBackup={handleImportFullBackup}
-      />
+      <Suspense fallback={<PanelSkeleton variant="settings" />}>
+        <BrowserSettingsView
+          settings={settings}
+          user={cloud.user}
+          syncStatus={cloud.syncStatus}
+          devices={cloud.devices}
+          profiles={profiles}
+          activeProfile={activeProfile}
+          totalAdsBlocked={cloud.totalAdsBlocked}
+          hasPin={Boolean(storedPin)}
+          miniAppRailVisible={miniAppRailVisible}
+          searchEngine={searchEngine}
+          startupBehavior={startupBehavior}
+          startupUrls={startupUrls}
+          initialSection={settingsInitialSection}
+          routingRules={routingRules}
+          bookmarks={cloud.bookmarks}
+          onUpdateSettings={cloud.updateSettings}
+          onSetMiniAppRailVisible={setMiniAppRailVisible}
+          onSetSearchEngine={setSearchEngine}
+          onSetStartupBehavior={setStartupBehavior}
+          onSetStartupUrls={setStartupUrls}
+          onUseCurrentTabsAsStartup={handleUseCurrentTabsAsStartup}
+          onImportBookmarks={handleImportBookmarks}
+          onResetSettings={handleResetSettings}
+          onSelectProfile={handleSelectProfile}
+          onCreateProfile={handleCreateProfile}
+          onDeleteProfile={handleDeleteProfile}
+          onUpdateProfileProxy={handleUpdateProfileProxy}
+          onAddRoutingRule={handleAddRoutingRule}
+          onToggleRoutingRule={handleToggleRoutingRule}
+          onDeleteRoutingRule={handleDeleteRoutingRule}
+          onSignInGoogle={cloud.signInWithGoogle}
+          onSwitchGoogleAccount={cloud.switchGoogleAccount}
+          onSignOut={cloud.signOutAccount}
+          onClearHistory={cloud.clearHistory}
+          onTriggerLock={handleTriggerLock}
+          onOpenPasswords={() => setSidePanel('passwords')}
+          onOpenDownloads={() => setDownloadsOpen(true)}
+          onExportFullBackup={handleExportFullBackup}
+          onImportFullBackup={handleImportFullBackup}
+        />
+      </Suspense>
     ),
     [
       settings,
@@ -6736,96 +6748,102 @@ export default function App() {
           )}
         </main>
 
-        {/* Contextual Right Side Panel */}
-        {!focusMode && (
-          <SidePanels
-            mode={sidePanel}
-            onClose={() => setSidePanel(null)}
-            onChangeMode={setSidePanel}
-            settings={settings}
-            onUpdateSettings={cloud.updateSettings}
-            activeTab={activeTab}
-            tabs={tabs}
-            bookmarks={cloud.bookmarks}
-            history={cloud.history}
-            readLater={readLater}
-            onSaveReadLater={saveToReadLater}
-            onToggleReadLaterDone={toggleReadLaterDone}
-            onDeleteReadLater={deleteReadLater}
-            onOpenReadLaterArticle={openReadLaterArticle}
-            sessions={sessions}
-            onSaveSession={saveSessionSnapshot}
-            onRestoreSession={restoreSessionSnapshot}
-            onDeleteSession={deleteSessionSnapshot}
-            siteRules={siteRules}
-            onUpdateSiteRule={updateSiteRule}
-            onClearSiteRule={clearSiteRule}
-            storedPin={storedPin}
-            onSetupPin={handleSetupPin}
-            onRemovePin={handleRemovePin}
-            onLockNow={() => setIsBrowserLocked(true)}
-            focusShield={focusShield}
-            onUpdateFocusShield={setFocusShield}
-            onDispatchMediaControl={handleDispatchMediaControl}
-            canInsertIntoPage={/^https?:\/\//i.test(activeTab.url)}
-            onInsertTextIntoPage={handleInsertSnippetIntoPage}
-            notes={notes}
-            onAddNote={addQuickNote}
-            onDeleteNote={deleteQuickNote}
-            passwords={cloud.passwords}
-            vaultMeta={cloud.vaultMeta}
-            vaultKey={vaultKey}
-            onSetVaultKey={setVaultKey}
-            onSaveVaultMeta={cloud.saveVaultMasterMeta}
-            onSavePassword={cloud.savePasswordItem}
-            onDeletePassword={cloud.deletePasswordItem}
-            totalAdsBlocked={cloud.totalAdsBlocked}
-            user={cloud.user}
-            syncStatus={cloud.syncStatus}
-            authError={cloud.authError}
-            devices={cloud.devices}
-            currentDeviceId={cloud.currentDeviceId}
-            onSignIn={cloud.signInWithGoogle}
-            onSignOut={cloud.signOutAccount}
-            onNavigate={(url) => void navigateTab(activeTab.id, url)}
-            onPrefetch={prefetchUrl}
-            onRemoveBookmark={(id) => void cloud.removeBookmark(id)}
-            onImportBookmarks={handleImportBookmarks}
-            onClearHistory={cloud.clearHistory}
-            onSleepBackgroundTabs={sleepBackgroundTabs}
-            onToggleTabSleep={toggleTabSleep}
-          />
+        {/* Contextual Right Side Panel (Lazy-loaded on demand) */}
+        {!focusMode && sidePanel !== null && (
+          <Suspense fallback={<PanelSkeleton variant="drawer" />}>
+            <SidePanels
+              mode={sidePanel}
+              onClose={() => setSidePanel(null)}
+              onChangeMode={setSidePanel}
+              settings={settings}
+              onUpdateSettings={cloud.updateSettings}
+              activeTab={activeTab}
+              tabs={tabs}
+              bookmarks={cloud.bookmarks}
+              history={cloud.history}
+              readLater={readLater}
+              onSaveReadLater={saveToReadLater}
+              onToggleReadLaterDone={toggleReadLaterDone}
+              onDeleteReadLater={deleteReadLater}
+              onOpenReadLaterArticle={openReadLaterArticle}
+              sessions={sessions}
+              onSaveSession={saveSessionSnapshot}
+              onRestoreSession={restoreSessionSnapshot}
+              onDeleteSession={deleteSessionSnapshot}
+              siteRules={siteRules}
+              onUpdateSiteRule={updateSiteRule}
+              onClearSiteRule={clearSiteRule}
+              storedPin={storedPin}
+              onSetupPin={handleSetupPin}
+              onRemovePin={handleRemovePin}
+              onLockNow={() => setIsBrowserLocked(true)}
+              focusShield={focusShield}
+              onUpdateFocusShield={setFocusShield}
+              onDispatchMediaControl={handleDispatchMediaControl}
+              canInsertIntoPage={/^https?:\/\//i.test(activeTab.url)}
+              onInsertTextIntoPage={handleInsertSnippetIntoPage}
+              notes={notes}
+              onAddNote={addQuickNote}
+              onDeleteNote={deleteQuickNote}
+              passwords={cloud.passwords}
+              vaultMeta={cloud.vaultMeta}
+              vaultKey={vaultKey}
+              onSetVaultKey={setVaultKey}
+              onSaveVaultMeta={cloud.saveVaultMasterMeta}
+              onSavePassword={cloud.savePasswordItem}
+              onDeletePassword={cloud.deletePasswordItem}
+              totalAdsBlocked={cloud.totalAdsBlocked}
+              user={cloud.user}
+              syncStatus={cloud.syncStatus}
+              authError={cloud.authError}
+              devices={cloud.devices}
+              currentDeviceId={cloud.currentDeviceId}
+              onSignIn={cloud.signInWithGoogle}
+              onSignOut={cloud.signOutAccount}
+              onNavigate={(url) => void navigateTab(activeTab.id, url)}
+              onPrefetch={prefetchUrl}
+              onRemoveBookmark={(id) => void cloud.removeBookmark(id)}
+              onImportBookmarks={handleImportBookmarks}
+              onClearHistory={cloud.clearHistory}
+              onSleepBackgroundTabs={sleepBackgroundTabs}
+              onToggleTabSleep={toggleTabSleep}
+            />
+          </Suspense>
         )}
 
-        {/* Right-Edge Mini-App Quick Sidebar (Desktop >= md; auto-hidden in Demo Mode) */}
-        <div className="hidden md:flex shrink-0">
-          <MiniAppSidebar
-            visible={!focusMode && !demoMode && miniAppRailVisible}
-            activeApp={activeMiniApp}
-            workspaceId={workspaceId}
-            partitionOverride={activeProfile.partition}
-            flashcardDueCount={flashcardDueCount}
-            onSelectApp={setActiveMiniApp}
-          onOpenFlashcards={() => setFlashcardsOpen(true)}
-          onSaveToFlashcard={(card) =>
-            handleAddFlashcard({
-              ...card,
-              deck: 'Từ web',
-              sourceUrl: activeTab.url,
-            })
-          }
-          onOpenNotes={() => setSidePanel(sidePanel === 'notes' ? null : 'notes')}
-          onOpenSnippets={() => setSnippetsOpen(true)}
-          onOpenDropShelf={() => setDropShelfOpen(true)}
-          onOpenTempMail={() => setTempMailOpen(true)}
-          onOpenInTab={(url) => {
-            const nextTab = createInitialTab(workspaceId, false);
-            setTabs((prev) => [...prev, nextTab]);
-            setActiveTabId(nextTab.id);
-            void navigateTab(nextTab.id, url);
-          }}
-        />
-        </div>
+        {/* Right-Edge Mini-App Quick Sidebar (Desktop >= md; lazy-loaded & auto-hidden in Demo Mode) */}
+        {!focusMode && !demoMode && (miniAppRailVisible || activeMiniApp !== null) && (
+          <div className="hidden md:flex shrink-0">
+            <Suspense fallback={null}>
+              <MiniAppSidebar
+                visible={miniAppRailVisible}
+                activeApp={activeMiniApp}
+                workspaceId={workspaceId}
+                partitionOverride={activeProfile.partition}
+                flashcardDueCount={flashcardDueCount}
+                onSelectApp={setActiveMiniApp}
+                onOpenFlashcards={() => setFlashcardsOpen(true)}
+                onSaveToFlashcard={(card) =>
+                  handleAddFlashcard({
+                    ...card,
+                    deck: 'Từ web',
+                    sourceUrl: activeTab.url,
+                  })
+                }
+                onOpenNotes={() => setSidePanel(sidePanel === 'notes' ? null : 'notes')}
+                onOpenSnippets={() => setSnippetsOpen(true)}
+                onOpenDropShelf={() => setDropShelfOpen(true)}
+                onOpenTempMail={() => setTempMailOpen(true)}
+                onOpenInTab={(url) => {
+                  const nextTab = createInitialTab(workspaceId, false);
+                  setTabs((prev) => [...prev, nextTab]);
+                  setActiveTabId(nextTab.id);
+                  void navigateTab(nextTab.id, url);
+                }}
+              />
+            </Suspense>
+          </div>
+        )}
       </div>
 
       {/* Chrome-Style Mobile Bottom Navigation Bar (< md) with Swipe Left/Right Tab Switching */}
@@ -6845,17 +6863,21 @@ export default function App() {
         />
       )}
 
-      {/* Chrome-Style Full-Screen Mobile Tab Switcher Grid (< md) */}
-      <MobileTabSwitcher
-        open={mobileTabSwitcherOpen}
-        tabs={tabs}
-        activeTabId={activeTab.id}
-        onClose={() => setMobileTabSwitcherOpen(false)}
-        onSelectTab={selectTab}
-        onCloseTab={closeTab}
-        onNewTab={(incognito) => createNewTab(incognito)}
-        onCloseAllInMode={handleCloseAllTabsInMode}
-      />
+      {/* Chrome-Style Full-Screen Mobile Tab Switcher Grid (< md; lazy-loaded) */}
+      {mobileTabSwitcherOpen && (
+        <Suspense fallback={null}>
+          <MobileTabSwitcher
+            open={mobileTabSwitcherOpen}
+            tabs={tabs}
+            activeTabId={activeTab.id}
+            onClose={() => setMobileTabSwitcherOpen(false)}
+            onSelectTab={selectTab}
+            onCloseTab={closeTab}
+            onNewTab={(incognito) => createNewTab(incognito)}
+            onCloseAllInMode={handleCloseAllTabsInMode}
+          />
+        </Suspense>
+      )}
 
       {/* Right-Click Smart Tab Context Menu (with Color Tab Group Picker) */}
       {tabContextMenu &&
@@ -7197,26 +7219,30 @@ export default function App() {
         onDeleteCard={handleDeleteFlashcard}
       />
 
-      {/* Smart Inline Text-Selection Popup (Translate VN ⇄ EN · Currency VND · +Flashcard · Note) */}
-      <SelectionSmartPopup
-        selection={smartSelection}
-        pageUrl={activeTab.url}
-        onClose={() => setSmartSelection(null)}
-        onSaveToNote={saveSelectionToNote}
-        onSaveToFlashcard={(card) =>
-          handleAddFlashcard({
-            ...card,
-            deck: 'Từ web',
-          })
-        }
-        onSearchText={(q) => {
-          const nextTab = createInitialTab(workspaceId, false);
-          setTabs((prev) => [...prev, nextTab]);
-          setActiveTabId(nextTab.id);
-          void navigateTab(nextTab.id, q);
-        }}
-        onCopySuccess={showQuickToast}
-      />
+      {/* Smart Inline Text-Selection Popup (Lazy-loaded on selection) */}
+      {smartSelection && (
+        <Suspense fallback={null}>
+          <SelectionSmartPopup
+            selection={smartSelection}
+            pageUrl={activeTab.url}
+            onClose={() => setSmartSelection(null)}
+            onSaveToNote={saveSelectionToNote}
+            onSaveToFlashcard={(card) =>
+              handleAddFlashcard({
+                ...card,
+                deck: 'Từ web',
+              })
+            }
+            onSearchText={(q) => {
+              const nextTab = createInitialTab(workspaceId, false);
+              setTabs((prev) => [...prev, nextTab]);
+              setActiveTabId(nextTab.id);
+              void navigateTab(nextTab.id, q);
+            }}
+            onCopySuccess={showQuickToast}
+          />
+        </Suspense>
+      )}
 
       {/* Multi-Profile Switcher & Google Account Hub Popover */}
       <ProfileHubPopover

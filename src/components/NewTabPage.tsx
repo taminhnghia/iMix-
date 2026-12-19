@@ -870,8 +870,9 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                           src={item.image}
                           alt={item.title}
                           loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
-                          className="w-24 h-20 rounded-2xl object-cover shrink-0 bg-slate-100 dark:bg-slate-800"
+                          className="w-24 h-20 rounded-2xl object-cover shrink-0 bg-slate-100 dark:bg-slate-800 transition-opacity duration-300"
                         />
                       )}
                     </div>
@@ -892,9 +893,9 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
         </div>
 
         {/* FULL DESKTOP NEW TAB EXPERIENCE (>= md) */}
-        <div className="hidden md:flex min-h-full max-w-4xl mx-auto px-6 py-8 md:py-12 flex-col justify-between gap-8">
+        <div className="hidden md:flex min-h-full max-w-4xl mx-auto px-6 py-5 md:py-7 flex-col justify-between gap-5">
         {/* Top quiet metrics & action buttons */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             className={`flex items-center gap-2.5 text-xs tabular-nums ${
               hasWallpaper ? 'text-slate-200' : 'text-slate-500 dark:text-slate-400'
@@ -958,7 +959,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
 
               {widgetPopoverOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3.5 z-40 text-slate-900 dark:text-slate-100 space-y-2.5"
+                  className="imix-pop-in absolute right-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3.5 z-40 text-slate-900 dark:text-slate-100 space-y-2.5"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold">{t('Tùy biến Widget Tab mới', 'Customize New Tab Widgets')}</span>
@@ -1041,9 +1042,9 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
         </div>
 
         {/* Center Focal Anchor: Search Omnibox + Customizable Widgets */}
-        <div className="w-full max-w-2xl mx-auto space-y-6 my-auto">
+        <div className="w-full max-w-2xl mx-auto space-y-4 my-auto">
           {!widgetConfig.hidden.includes('clock') && widgetConfig.order[0] === 'clock' && (
-            <div className="text-center space-y-2">
+            <div className="text-center space-y-1.5">
               <div className="inline-flex items-center justify-center gap-2.5">
                 <ImixLogo className="w-8 h-8 shadow-md" />
                 <div className="flex items-baseline gap-1.5">
@@ -1164,7 +1165,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
 
             if (widgetId === 'shortcuts') {
               return (
-                <div key="shortcuts" className="space-y-3 pt-1">
+                <div key="shortcuts" className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span
                       className={`text-xs font-medium ${
@@ -1218,7 +1219,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                   )}
 
                   <div
-                    className={`grid gap-3 ${
+                    className={`grid gap-2.5 ${
                       pinnedBookmarks.length <= 3
                         ? 'grid-cols-1 sm:grid-cols-3'
                         : pinnedBookmarks.length <= 6
@@ -1231,7 +1232,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                       return (
                         <div
                           key={bm.id}
-                          className={`group relative rounded-2xl p-3.5 transition-all duration-150 cursor-pointer hover:-translate-y-0.5 ${
+                          className={`group relative rounded-2xl p-3 transition-all duration-150 cursor-pointer hover:-translate-y-0.5 ${
                             hasWallpaper
                               ? 'bg-slate-950/45 hover:bg-slate-950/65 text-white backdrop-blur-md border border-white/15'
                               : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
@@ -1546,7 +1547,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-3 pt-2">
+                    <div className="imix-lazy-section space-y-2.5 pt-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div
                           className={`flex items-center gap-2 text-xs font-semibold ${
@@ -1605,16 +1606,16 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                       </div>
 
                       {loadingNews && newsItems.length === 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {Array.from({ length: 4 }).map((_, i) => (
                             <div
                               key={i}
-                              className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse"
+                              className="h-22 rounded-2xl imix-shimmer"
                             />
                           ))}
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {newsItems.slice(0, 8).map((item) => (
                             <button
                               key={item.id}
@@ -1628,7 +1629,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                                   onNavigate(item.url, true);
                                 }
                               }}
-                              className={`group flex items-start gap-3 p-3 rounded-2xl text-left transition-all hover:-translate-y-0.5 ${
+                              className={`group flex items-start gap-3 p-2.5 rounded-2xl text-left transition-all duration-200 hover:-translate-y-0.5 ${
                                 hasWallpaper
                                   ? 'bg-slate-950/55 hover:bg-slate-950/75 text-white backdrop-blur-md border border-white/15'
                                   : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
@@ -1643,8 +1644,9 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                                   src={item.image}
                                   alt={item.title}
                                   loading="lazy"
+                                  decoding="async"
                                   referrerPolicy="no-referrer"
-                                  className="w-20 h-16 rounded-xl object-cover shrink-0 bg-slate-200 dark:bg-slate-800"
+                                  className="w-20 h-16 rounded-xl object-cover shrink-0 bg-slate-200 dark:bg-slate-800 transition-transform duration-300 group-hover:scale-[1.03]"
                                 />
                               )}
                               <div className="min-w-0 flex-1 space-y-1">

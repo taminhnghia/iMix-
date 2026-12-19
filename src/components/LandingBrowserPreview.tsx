@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   Check,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ImixLogo, IMIX_DOMAIN } from './ImixLogo';
 import { useLanguage } from '../contexts/LanguageContext';
+import { PREMIUM_EASE } from './PremiumMotion';
 
 export type PreviewStageTab = 'split' | 'tempmail' | 'demo' | 'media';
 
@@ -124,8 +126,8 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
   return (
     <div className="w-full rounded-[24px] sm:rounded-[28px] bg-[#0B1120] border border-slate-800/90 shadow-[0_32px_80px_-24px_rgba(2,6,23,0.45)] dark:shadow-[0_36px_90px_-24px_rgba(0,0,0,0.85)] overflow-hidden text-left">
       {/* Top Window Bar */}
-      <div className="px-4 sm:px-5 pt-3.5 pb-2.5 bg-[#0E1629] border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4 min-w-0">
+      <div className="px-4 sm:px-5 pt-3 pb-2 bg-[#0E1629] border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
             <span className="w-2.5 h-2.5 rounded-full bg-slate-700" />
             <span className="w-2.5 h-2.5 rounded-full bg-slate-700" />
@@ -141,14 +143,25 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                      ? 'text-white'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-sky-400' : 'text-slate-500'}`} />
-                  <span>{tab.label}</span>
+                  {isActive && (
+                    <motion.span
+                      layoutId="imix-stage-tab-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-lg bg-slate-800 border border-slate-700/80 shadow-xs"
+                    />
+                  )}
+                  <Icon
+                    className={`relative z-10 w-3.5 h-3.5 transition-colors ${
+                      isActive ? 'text-sky-400' : 'text-slate-500'
+                    }`}
+                  />
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
@@ -206,9 +219,17 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
       </div>
 
       {/* Interactive Viewport Body */}
-      <div className="p-5 sm:p-7 lg:p-8 min-h-[340px] sm:min-h-[380px] bg-gradient-to-b from-[#0C1324] to-[#080D1A]">
+      <div className="p-4 sm:p-6 min-h-[300px] sm:min-h-[330px] bg-gradient-to-b from-[#0C1324] to-[#080D1A]">
+        <AnimatePresence mode="wait" initial={false}>
         {activeTab === 'split' && (
-          <div className="space-y-5">
+          <motion.div
+            key="stage-split"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: PREMIUM_EASE }}
+            className="space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-semibold text-white">
@@ -348,11 +369,18 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {activeTab === 'tempmail' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <motion.div
+            key="stage-tempmail"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: PREMIUM_EASE }}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center"
+          >
             <div className="lg:col-span-5 space-y-3">
               <p className="text-base font-semibold text-white">
                 {t('Email Ẩn Danh tạo tức thì trong 1 giây', 'Instant Disposable Email in 1 second')}
@@ -406,9 +434,18 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
                       `Verification code received from ${currentMail.sender}`
                     )}
                   </p>
-                  <p className="font-mono font-bold text-2xl sm:text-3xl tracking-[0.18em] text-sky-300 tabular-nums mt-1">
-                    {currentMail.otp}
-                  </p>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.p
+                      key={currentMail.otp}
+                      initial={{ opacity: 0, y: 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -5 }}
+                      transition={{ duration: 0.16, ease: PREMIUM_EASE }}
+                      className="font-mono font-bold text-2xl sm:text-3xl tracking-[0.18em] text-sky-300 tabular-nums mt-1"
+                    >
+                      {currentMail.otp}
+                    </motion.p>
+                  </AnimatePresence>
                 </div>
                 <button
                   type="button"
@@ -422,11 +459,18 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
                 </button>
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {activeTab === 'demo' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <motion.div
+            key="stage-demo"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: PREMIUM_EASE }}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center"
+          >
             <div className="lg:col-span-5 space-y-3">
               <p className="text-base font-semibold text-white">
                 {t(
@@ -509,13 +553,20 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {activeTab === 'media' && (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+          <motion.div
+            key="stage-media"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: PREMIUM_EASE }}
+            className="grid grid-cols-1 md:grid-cols-12 gap-4"
+          >
             {/* YouTube Timestamp Notes */}
-            <div className="md:col-span-7 rounded-xl bg-slate-900/90 border border-slate-800 p-5 space-y-4">
+            <div className="md:col-span-7 rounded-xl bg-slate-900/90 border border-slate-800 p-4 sm:p-5 space-y-3.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-white">
                   {t('Ghi chú mốc giờ YouTube · Alt+N', 'YouTube Timestamp Notes · Alt+N')}
@@ -527,9 +578,10 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
 
               <div className="space-y-1.5">
                 <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full bg-blue-500 transition-all duration-200"
-                    style={{ width: `${currentNote.progress}%` }}
+                  <motion.div
+                    className="h-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 origin-left"
+                    animate={{ scaleX: currentNote.progress / 100 }}
+                    transition={{ duration: 0.35, ease: PREMIUM_EASE }}
                   />
                 </div>
               </div>
@@ -592,8 +644,9 @@ export const LandingBrowserPreview: React.FC<LandingBrowserPreviewProps> = ({
                 })}
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
     </div>
   );
