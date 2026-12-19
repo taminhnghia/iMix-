@@ -90,6 +90,14 @@ interface WebViewportProps {
   onOpenCustomize: () => void;
   onOpenPasswords: () => void;
   onOpenNotes: () => void;
+  onOpenProfile?: () => void;
+  onOpenMenu?: () => void;
+  onOpenIncognito?: () => void;
+  onOpenHistory?: () => void;
+  onOpenQrTools?: () => void;
+  recentResumeItem?: { title: string; url: string } | null;
+  profileAvatarUrl?: string | null;
+  profileInitials?: string;
   activePartition?: string;
   renderSettingsView?: () => React.ReactNode;
   onLittlePreview?: (url: string) => void;
@@ -261,6 +269,14 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   onOpenCustomize,
   onOpenPasswords,
   onOpenNotes,
+  onOpenProfile,
+  onOpenMenu,
+  onOpenIncognito,
+  onOpenHistory,
+  onOpenQrTools,
+  recentResumeItem,
+  profileAvatarUrl,
+  profileInitials,
   activePartition,
   renderSettingsView,
   onLittlePreview,
@@ -571,6 +587,14 @@ export const WebViewport: React.FC<WebViewportProps> = ({
         onOpenCustomize={onOpenCustomize}
         onOpenPasswords={onOpenPasswords}
         onOpenNotes={onOpenNotes}
+        onOpenProfile={onOpenProfile}
+        onOpenMenu={onOpenMenu}
+        onOpenIncognito={onOpenIncognito}
+        onOpenHistory={onOpenHistory}
+        onOpenQrTools={onOpenQrTools}
+        recentResumeItem={recentResumeItem}
+        profileAvatarUrl={profileAvatarUrl}
+        profileInitials={profileInitials}
       />
     );
   }

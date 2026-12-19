@@ -77,3 +77,25 @@ textarea,
 .app-no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* Hide scrollbars cleanly on horizontal tab strips, bookmark bars, and mobile carousels */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Mobile iOS / Android notch & home-indicator safe area helpers */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+

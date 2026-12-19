@@ -10,6 +10,7 @@ import {
   Keyboard,
   Languages,
   Loader2,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -42,6 +43,10 @@ interface FlashcardsModalProps {
     deck: FlashcardDeck;
     sourceUrl?: string;
   }) => void;
+  onUpdateCard?: (
+    id: string,
+    patch: Partial<Pick<FlashcardItem, 'frontEn' | 'backVi' | 'phonetic' | 'exampleEn' | 'deck'>>
+  ) => void;
   onDeleteCard: (id: string) => void;
 }
 
@@ -61,6 +66,7 @@ export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
   onClose,
   onRateCard,
   onAddCard,
+  onUpdateCard,
   onDeleteCard,
 }) => {
   const [tab, setTab] = useState<'study' | 'dictation' | 'quiz' | 'manage'>('study');
@@ -94,6 +100,42 @@ export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
   const [newCardDeck, setNewCardDeck] = useState<FlashcardDeck>('Từ web');
   const [translating, setTranslating] = useState(false);
   const [inputIsVi, setInputIsVi] = useState(true);
+
+  // Inline Edit Card state
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [editFrontEn, setEditFrontEn] = useState('');
+  const [editBackVi, setEditBackVi] = useState('');
+  const [editPhonetic, setEditPhonetic] = useState('');
+  const [editExample, setEditExample] = useState('');
+  const [editDeck, setEditDeck] = useState<FlashcardDeck>('Từ web');
+
+  const startEditingCard = (card: FlashcardItem, jumpToManage = false) => {
+    setEditingCardId(card.id);
+    setEditFrontEn(card.frontEn);
+    setEditBackVi(card.backVi);
+    setEditPhonetic(card.phonetic || '');
+    setEditExample(card.exampleEn || '');
+    setEditDeck(card.deck);
+    if (jumpToManage) {
+      setTab('manage');
+    }
+  };
+
+  const handleSaveCardEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCardId || !onUpdateCard) return;
+    const en = editFrontEn.trim();
+    const vi = editBackVi.trim();
+    if (!en || !vi) return;
+    onUpdateCard(editingCardId, {
+      frontEn: en,
+      backVi: vi,
+      phonetic: editPhonetic.trim() || undefined,
+      exampleEn: editExample.trim() || undefined,
+      deck: editDeck,
+    });
+    setEditingCardId(null);
+  };
 
   const filteredCards = useMemo(() => {
     if (selectedDeck === 'all') return cards;
@@ -404,6 +446,31 @@ export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
                           className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           0.7x
+                        </button>
+                        {onUpdateCard && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startEditingCard(currentCard, true);
+                            }}
+                            title="Sửa thẻ này"
+                            className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-slate-800"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteCard(currentCard.id);
+                            setFlipped(false);
+                          }}
+                          title="Xóa thẻ này"
+                          className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
@@ -973,49 +1040,140 @@ export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                {manageFiltered.map((card) => (
-                  <div
-                    key={card.id}
-                    className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                          {card.frontEn}
-                        </span>
-                        {card.phonetic && (
-                          <span className="text-[11px] font-mono text-sky-600 dark:text-sky-400">
-                            {card.phonetic}
+                {manageFiltered.map((card) => {
+                  const isEditing = editingCardId === card.id;
+                  if (isEditing) {
+                    return (
+                      <form
+                        key={card.id}
+                        onSubmit={handleSaveCardEdit}
+                        className="p-3.5 bg-sky-50/70 dark:bg-sky-500/10 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-sky-700 dark:text-sky-300">
+                            Đang chỉnh sửa thẻ Flashcard
                           </span>
-                        )}
-                        <span className="text-[11px] text-slate-400">
-                          · {card.deck} · Mức {card.box}/4
-                        </span>
+                          <select
+                            value={editDeck}
+                            onChange={(e) => setEditDeck(e.target.value as FlashcardDeck)}
+                            className="px-2 py-1 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                          >
+                            {DECKS.map((d) => (
+                              <option key={d} value={d}>
+                                Bộ: {d}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={editFrontEn}
+                            onChange={(e) => setEditFrontEn(e.target.value)}
+                            placeholder="Tiếng Anh"
+                            required
+                            className="px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                          />
+                          <input
+                            type="text"
+                            value={editBackVi}
+                            onChange={(e) => setEditBackVi(e.target.value)}
+                            placeholder="Nghĩa Tiếng Việt"
+                            required
+                            className="px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            value={editPhonetic}
+                            onChange={(e) => setEditPhonetic(e.target.value)}
+                            placeholder="Phiên âm IPA"
+                            className="px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={editExample}
+                            onChange={(e) => setEditExample(e.target.value)}
+                            placeholder="Câu ví dụ Tiếng Anh"
+                            className="sm:col-span-2 px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingCardId(null)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={!editFrontEn.trim() || !editBackVi.trim()}
+                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white disabled:opacity-45"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Lưu chỉnh sửa
+                          </button>
+                        </div>
+                      </form>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={card.id}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                            {card.frontEn}
+                          </span>
+                          {card.phonetic && (
+                            <span className="text-[11px] font-mono text-sky-600 dark:text-sky-400">
+                              {card.phonetic}
+                            </span>
+                          )}
+                          <span className="text-[11px] text-slate-400">
+                            · {card.deck} · Mức {card.box}/4
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                          {card.backVi}
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
-                        {card.backVi}
-                      </p>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => speakText(card.frontEn, 'en')}
+                          title="Nghe phát âm"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-500/10"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                        {onUpdateCard && (
+                          <button
+                            type="button"
+                            onClick={() => startEditingCard(card)}
+                            title="Sửa thẻ"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-500/10"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDeleteCard(card.id)}
+                          title="Xóa thẻ"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => speakText(card.frontEn, 'en')}
-                        title="Nghe phát âm"
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-500/10"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteCard(card.id)}
-                        title="Xóa thẻ"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-500/10"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
                 {manageFiltered.length === 0 && (
                   <p className="p-6 text-center text-xs text-slate-400">
                     Không tìm thấy từ vựng phù hợp.

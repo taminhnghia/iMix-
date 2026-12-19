@@ -100,6 +100,8 @@ import {
   type TextSelectionPayload,
 } from './components/SelectionSmartPopup';
 import { MiniAppSidebar, type MiniAppId } from './components/MiniAppSidebar';
+import { MobileBottomBar } from './components/MobileBottomBar';
+import { MobileTabSwitcher } from './components/MobileTabSwitcher';
 import {
   loadFlashcards,
   loadFlashcardStreak,
@@ -420,6 +422,8 @@ export default function App() {
     loadActiveProfileId(loadProfiles())
   );
   const [profileHubOpen, setProfileHubOpen] = useState(false);
+  const [mobileTabSwitcherOpen, setMobileTabSwitcherOpen] = useState(false);
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [windowLabelOpen, setWindowLabelOpen] = useState(false);
   const [windowLabel, setWindowLabel] = useState<string>(() => {
@@ -1692,8 +1696,9 @@ export default function App() {
       setProfiles((prev) => [...prev, created]);
       setActiveProfileId(created.id);
       cloud.updateSettings({ accentColor: created.color });
+      showQuickToast(`Đã tạo & chuyển sang hồ sơ "${created.name}"`);
     },
-    [cloud.updateSettings]
+    [cloud.updateSettings, showQuickToast]
   );
 
   const handleUpdateProfile = useCallback(
@@ -3093,9 +3098,56 @@ export default function App() {
     setFlashcardStreak((prev) => recordFlashcardStudy(prev));
   }, []);
 
-  const handleDeleteFlashcard = useCallback((id: string) => {
-    setFlashcards((prev) => prev.filter((c) => c.id !== id));
-  }, []);
+  const handleUpdateFlashcard = useCallback(
+    (
+      id: string,
+      patch: Partial<Pick<FlashcardItem, 'frontEn' | 'backVi' | 'phonetic' | 'exampleEn' | 'deck'>>
+    ) => {
+      setFlashcards((prev) =>
+        prev.map((c) => {
+          if (c.id !== id) return c;
+          return {
+            ...c,
+            frontEn: patch.frontEn !== undefined ? patch.frontEn.trim() || c.frontEn : c.frontEn,
+            backVi: patch.backVi !== undefined ? patch.backVi.trim() || c.backVi : c.backVi,
+            phonetic: patch.phonetic,
+            exampleEn: patch.exampleEn,
+            deck: patch.deck || c.deck,
+          };
+        })
+      );
+      showQuickToast('Đã cập nhật thẻ Flashcard');
+    },
+    [showQuickToast]
+  );
+
+  const handleDeleteFlashcard = useCallback(
+    (id: string) => {
+      setFlashcards((prev) => prev.filter((c) => c.id !== id));
+      showQuickToast('Đã xóa thẻ Flashcard');
+    },
+    [showQuickToast]
+  );
+
+  const handleCloseAllTabsInMode = useCallback(
+    (incognito: boolean) => {
+      setTabs((prev) => {
+        const remaining = prev.filter((t) => Boolean(t.isIncognito) !== incognito);
+        if (remaining.length === 0) {
+          const fresh = createInitialTab(workspaceId, false);
+          setActiveTabId(fresh.id);
+          setSplitTabId(null);
+          return [fresh];
+        }
+        if (!remaining.some((t) => t.id === activeTabId)) {
+          setActiveTabId(remaining[remaining.length - 1].id);
+        }
+        return remaining;
+      });
+      showQuickToast(incognito ? 'Đã đóng tất cả tab Ẩn danh' : 'Đã đóng tất cả tab thường');
+    },
+    [activeTabId, workspaceId, showQuickToast]
+  );
 
   const handleChangeTabSession = useCallback(
     (containerId: SessionContainerId) => {
@@ -3827,17 +3879,50 @@ export default function App() {
   }, [workspaceTabs]);
 
   const activePage = activeTab.pageContent;
+  const isNewTabActive =
+    activeTab.url === 'imix://newtab' ||
+    activeTab.url === 'kairo://newtab' ||
+    activeTab.url === 'veloce://newtab';
+
+  const recentResumeItem = useMemo(() => {
+    const recentWebTab = [...tabs]
+      .filter(
+        (t) =>
+          !t.isIncognito &&
+          t.id !== activeTab.id &&
+          /^https?:\/\//i.test(t.url)
+      )
+      .sort((a, b) => b.lastActiveAt - a.lastActiveAt)[0];
+    if (recentWebTab) {
+      return { title: recentWebTab.title || extractDomain(recentWebTab.url), url: recentWebTab.url };
+    }
+    const recentHist = cloud.history.find((h) => /^https?:\/\//i.test(h.url));
+    if (recentHist) {
+      return { title: recentHist.title || extractDomain(recentHist.url), url: recentHist.url };
+    }
+    return null;
+  }, [tabs, activeTab.id, cloud.history]);
+
   const desktopBridge = getDesktopBridge();
   const isDesktopApp = Boolean(desktopBridge);
   const isMacDesktop = desktopBridge?.platform === 'darwin';
   const activeDownloadCount = downloads.filter((d) => d.state === 'progressing').length;
 
+  useEffect(() => {
+    const strip = tabStripRef.current;
+    if (!strip) return;
+    const activeEl = strip.querySelector<HTMLElement>('[data-active-tab="true"]');
+    if (activeEl) {
+      activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeTab.id, workspaceTabs.length]);
+
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-50 dark:bg-[#0B1120] select-none">
-      {/* 1. SLEEK FRAMELESS HORIZONTAL TAB BAR (hidden in Focus Mode or Vertical layout) */}
+    <div className="h-[100dvh] w-screen overflow-hidden flex flex-col bg-slate-50 dark:bg-[#0B1120] select-none">
+      {/* 1. SLEEK FRAMELESS HORIZONTAL TAB BAR (Desktop >= md; Mobile uses Chrome-style Tab Switcher) */}
       {!focusMode && settings.tabLayout === 'horizontal' && (
         <header
-          className={`h-10 ${isMacDesktop ? 'pl-20 pr-2.5' : isDesktopApp ? 'pl-2.5 pr-0' : 'px-2.5'} flex items-center gap-2 border-b ${
+          className={`hidden md:flex h-10 ${isMacDesktop ? 'pl-20 pr-2.5' : isDesktopApp ? 'pl-2.5 pr-0' : 'px-2.5'} items-center gap-1.5 border-b ${
             isDesktopApp ? 'app-drag' : ''
           } ${chromeTopClass}`}
         >
@@ -3896,8 +3981,17 @@ export default function App() {
             </div>
           </div>
 
-          {/* Horizontal Tab Strip with Color Tab Groups & Auto-Group */}
-          <div className="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 pt-1">
+          {/* Horizontal Tab Strip with Smooth Shrinking, Horizontal Wheel Scroll & Pinned New Tab Button */}
+          <div className="flex-1 flex items-center min-w-0 h-full overflow-hidden">
+            <div
+              ref={tabStripRef}
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  e.currentTarget.scrollLeft += e.deltaY;
+                }
+              }}
+              className="flex-1 flex items-end gap-1 overflow-x-auto no-scrollbar min-w-0 h-full pt-1 pr-1"
+            >
             {(() => {
               const renderedGroupHeaders = new Set<string>();
               const orderedTabs = [...sortedWorkspaceTabs].sort((a, b) => {
@@ -4011,15 +4105,18 @@ export default function App() {
                             y: Math.min(e.clientY, window.innerHeight - 280),
                           });
                         }}
-                        className={`group app-no-drag h-8.5 px-2.5 rounded-t-xl flex items-center gap-1.5 text-xs cursor-pointer transition-colors shrink-0 ${
-                          tab.isPinned ? 'max-w-[125px]' : 'min-w-[135px] max-w-[220px]'
+                        data-active-tab={isActive ? 'true' : undefined}
+                        className={`group app-no-drag h-8.5 px-2.5 rounded-t-xl flex items-center gap-1.5 text-xs cursor-pointer transition-colors ${
+                          tab.isPinned
+                            ? 'w-10 shrink-0 justify-center px-1.5'
+                            : 'flex-1 basis-[155px] min-w-[96px] max-w-[205px] shrink'
                         } ${groupStyle ? groupStyle.border : ''} ${
                           dragOverTabId === tab.id ? 'ring-2 ring-sky-500/70' : ''
                         } ${draggedTabId === tab.id ? 'opacity-50' : ''} ${
                           isActive
                             ? tab.isIncognito
-                              ? 'bg-[#1D182E] text-white border-t border-x border-violet-400/30'
-                              : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border-t border-x border-slate-200/90 dark:border-slate-800'
+                              ? 'bg-[#1D182E] text-white border-t border-x border-violet-400/30 z-10'
+                              : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border-t border-x border-slate-200/90 dark:border-slate-800 z-10'
                             : isSplit
                             ? 'bg-blue-600/10 text-blue-700 dark:text-blue-300'
                             : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
@@ -4106,52 +4203,57 @@ export default function App() {
               });
             })()}
 
-            <button
-              type="button"
-              onClick={() => createNewTab(false)}
-              title="Mở tab mới (Ctrl+T / Alt+T)"
-              className="app-no-drag p-1.5 mb-0.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
+            </div>
 
-            {workspaceTabs.filter((t) => t.url.startsWith('http')).length >= 2 && (
+            {/* Always-Visible Pinned New Tab & Quick Tab Tools (Never pushed off-screen or overlapped!) */}
+            <div className="flex items-center gap-0.5 pl-1 shrink-0 app-no-drag">
               <button
                 type="button"
-                onClick={autoGroupTabsByDomain}
-                title="Tự động gom các tab theo tên miền"
-                className="app-no-drag p-1.5 mb-0.5 rounded-lg text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
+                onClick={() => createNewTab(false)}
+                title="Mở tab mới (Ctrl+T / Alt+T)"
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors shrink-0"
               >
-                <FolderKanban className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
               </button>
-            )}
 
-            {duplicateTabCount > 0 && (
-              <button
-                type="button"
-                onClick={cleanDuplicateTabs}
-                title={`Gộp & đóng ${duplicateTabCount} tab bị mở trùng`}
-                className="app-no-drag inline-flex items-center gap-1 px-2 py-1 mb-0.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 transition-colors shrink-0 whitespace-nowrap"
-              >
-                <Layers className="w-3 h-3" />
-                Dọn {duplicateTabCount} trùng
-              </button>
-            )}
+              {workspaceTabs.filter((t) => t.url.startsWith('http')).length >= 2 && (
+                <button
+                  type="button"
+                  onClick={autoGroupTabsByDomain}
+                  title="Tự động gom các tab theo tên miền"
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
+                >
+                  <FolderKanban className="w-3.5 h-3.5" />
+                </button>
+              )}
 
-            {closedTabs.length > 0 && (
-              <button
-                type="button"
-                onClick={reopenClosedTab}
-                title={`Mở lại tab vừa đóng: ${closedTabs[0].title} (Ctrl+Shift+T)`}
-                className="app-no-drag p-1.5 mb-0.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            )}
+              {duplicateTabCount > 0 && (
+                <button
+                  type="button"
+                  onClick={cleanDuplicateTabs}
+                  title={`Gộp & đóng ${duplicateTabCount} tab bị mở trùng`}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 transition-colors shrink-0 whitespace-nowrap"
+                >
+                  <Layers className="w-3 h-3" />
+                  Dọn {duplicateTabCount}
+                </button>
+              )}
+
+              {closedTabs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={reopenClosedTab}
+                  title={`Mở lại tab vừa đóng: ${closedTabs[0].title} (Ctrl+Shift+T)`}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Right Incognito & Native Frameless Window Controls */}
-          <div className="flex items-center gap-1.5 shrink-0 app-no-drag h-full">
+          {/* Right Incognito & Native Frameless Window Controls (Clear divider so tabs never collide) */}
+          <div className="flex items-center gap-1.5 shrink-0 app-no-drag h-full pl-2 border-l border-slate-300/60 dark:border-slate-800">
             {incognitoCount > 0 && (
               <button
                 type="button"
@@ -4207,21 +4309,23 @@ export default function App() {
         </header>
       )}
 
-      {/* 2. ULTRA-COMPACT MODERN NAVIGATION & SMART OMNIBOX TOOLBAR */}
+      {/* 2. ULTRA-COMPACT MODERN NAVIGATION & SMART OMNIBOX TOOLBAR (Auto-hides on Mobile New Tab like Chrome!) */}
       {!focusMode && (
         <div
           className={`relative px-2.5 ${
             settings.density === 'compact' ? 'py-1' : 'py-1.5'
-          } border-b flex items-center gap-2 ${toolbarClass}`}
+          } border-b items-center gap-2 ${
+            isNewTabActive ? 'hidden md:flex' : 'flex pt-safe'
+          } ${toolbarClass}`}
         >
-          {/* Navigation Controls */}
+          {/* Navigation Controls (Desktop full controls; Mobile uses compact Home/Reload here + Back/Forward in Bottom Bar) */}
           <div className="flex items-center gap-0.5 shrink-0">
             <button
               type="button"
               onClick={goBack}
               disabled={!canGoBack}
               title="Quay lại"
-              className="p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 transition-colors"
+              className="hidden md:inline-flex p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -4230,25 +4334,25 @@ export default function App() {
               onClick={goForward}
               disabled={!canGoForward}
               title="Tiến tới"
-              className="p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 transition-colors"
+              className="hidden md:inline-flex p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 transition-colors"
             >
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => reloadTab(activeTab.id)}
-              title="Tải lại trang"
-              className="p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              onClick={() => void navigateTab(activeTab.id, 'imix://newtab')}
+              title="Trang chủ Tab mới"
+              className="p-2 md:p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors inline-flex"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${activeTab.isLoading ? 'animate-spin' : ''}`} />
+              <Home className="w-4 h-4 md:w-3.5 md:h-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => void navigateTab(activeTab.id, 'imix://newtab')}
-              title="Trang chủ Tab mới"
-              className="p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors hidden sm:inline-flex"
+              onClick={() => reloadTab(activeTab.id)}
+              title="Tải lại trang"
+              className="hidden sm:inline-flex p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
-              <Home className="w-3.5 h-3.5" />
+              <RefreshCw className={`w-3.5 h-3.5 ${activeTab.isLoading ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
@@ -4539,7 +4643,7 @@ export default function App() {
 
           {/* Streamlined Fast-Browsing Right Actions (Priority Lite Mode + Essential Controls Only) */}
           <div className="flex items-center gap-1 shrink-0 app-no-drag">
-            {/* Priority 1-Click Lite Mode Toggle */}
+            {/* Priority 1-Click Lite Mode Toggle (Desktop >= md) */}
             <button
               type="button"
               onClick={handleToggleLiteMode}
@@ -4548,7 +4652,7 @@ export default function App() {
                   ? 'Đang bật Chế độ Siêu nhẹ (Ngủ đông tab nền & tối ưu RAM) — Bấm để tắt'
                   : 'Bật Chế độ Siêu nhẹ — Ngủ đông tab nền, giảm tải RAM & duyệt web nhanh gọn'
               }
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap border ${
+              className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap border ${
                 settings.liteMode
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
                   : 'bg-slate-100/90 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
@@ -4671,20 +4775,37 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. OPTIONAL BOOKMARK BAR WITH REAL FAVICONS + HOVER PREFETCH (auto-hidden in Demo Mode) */}
+      {/* 3. OPTIONAL BOOKMARK BAR WITH REAL FAVICONS + EASY 1-CLICK DELETE + HOVER PREFETCH (Desktop >= md) */}
       {!focusMode && !demoMode && settings.showBookmarkBar && !isIncognitoActive && cloud.bookmarks.length > 0 && (
-        <div className="px-3 py-1 bg-slate-50 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center gap-1 overflow-x-auto text-xs">
-          {cloud.bookmarks.slice(0, 10).map((bm) => (
-            <button
+        <div className="hidden md:flex px-3 py-1 bg-slate-50 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 items-center gap-1 overflow-x-auto no-scrollbar text-xs">
+          {cloud.bookmarks.map((bm) => (
+            <div
               key={bm.id}
-              type="button"
-              onMouseEnter={() => prefetchUrl(bm.url)}
-              onClick={() => void navigateTab(activeTab.id, bm.url)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 max-w-[175px]"
+              className="group inline-flex items-center rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0 max-w-[200px]"
             >
-              <SiteFavicon url={bm.url} title={bm.title} size="sm" />
-              <span className="truncate">{bm.title}</span>
-            </button>
+              <button
+                type="button"
+                onMouseEnter={() => prefetchUrl(bm.url)}
+                onClick={() => void navigateTab(activeTab.id, bm.url)}
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white whitespace-nowrap min-w-0"
+              >
+                <SiteFavicon url={bm.url} title={bm.title} size="sm" />
+                <span className="truncate">{bm.title}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={`Xóa dấu trang ${bm.title}`}
+                title={`Xóa "${bm.title}" khỏi thanh dấu trang`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void cloud.removeBookmark(bm.id);
+                  showQuickToast(`Đã xóa "${bm.title}" khỏi dấu trang`);
+                }}
+                className="p-1 mr-0.5 rounded-md text-slate-400 opacity-45 group-hover:opacity-100 hover:text-rose-600 hover:bg-rose-500/15 transition-all shrink-0"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
           ))}
         </div>
       )}
@@ -4978,6 +5099,14 @@ export default function App() {
                         onOpenCustomize={() => setSidePanel('customize')}
                         onOpenPasswords={() => setSidePanel('passwords')}
                         onOpenNotes={() => setSidePanel('notes')}
+                        onOpenProfile={() => setProfileHubOpen(true)}
+                        onOpenMenu={() => setMenuOpen(true)}
+                        onOpenIncognito={() => createNewTab(true)}
+                        onOpenHistory={() => setSidePanel('history')}
+                        onOpenQrTools={() => setPageToolsOpen(true)}
+                        recentResumeItem={recentResumeItem}
+                        profileAvatarUrl={cloud.user?.photoURL || IMIX_AVATAR_URL}
+                        profileInitials={activeProfile.avatarText || getInitials(activeProfile.name)}
                         onSyncDesktopTab={syncDesktopTabMeta}
                         onLittlePreview={setLittlePreviewUrl}
                         onTextSelected={setSmartSelection}
@@ -5051,6 +5180,14 @@ export default function App() {
                 onOpenCustomize={() => setSidePanel('customize')}
                 onOpenPasswords={() => setSidePanel('passwords')}
                 onOpenNotes={() => setSidePanel('notes')}
+                onOpenProfile={() => setProfileHubOpen(true)}
+                onOpenMenu={() => setMenuOpen(true)}
+                onOpenIncognito={() => createNewTab(true)}
+                onOpenHistory={() => setSidePanel('history')}
+                onOpenQrTools={() => setPageToolsOpen(true)}
+                recentResumeItem={recentResumeItem}
+                profileAvatarUrl={cloud.user?.photoURL || IMIX_AVATAR_URL}
+                profileInitials={activeProfile.avatarText || getInitials(activeProfile.name)}
                 onSyncDesktopTab={syncDesktopTabMeta}
                 onLittlePreview={setLittlePreviewUrl}
                 onTextSelected={setSmartSelection}
@@ -5322,14 +5459,15 @@ export default function App() {
           />
         )}
 
-        {/* Right-Edge Mini-App Quick Sidebar (auto-hidden in Demo Mode) */}
-        <MiniAppSidebar
-          visible={!focusMode && !demoMode && miniAppRailVisible}
-          activeApp={activeMiniApp}
-          workspaceId={workspaceId}
-          partitionOverride={activeProfile.partition}
-          flashcardDueCount={flashcardDueCount}
-          onSelectApp={setActiveMiniApp}
+        {/* Right-Edge Mini-App Quick Sidebar (Desktop >= md; auto-hidden in Demo Mode) */}
+        <div className="hidden md:flex shrink-0">
+          <MiniAppSidebar
+            visible={!focusMode && !demoMode && miniAppRailVisible}
+            activeApp={activeMiniApp}
+            workspaceId={workspaceId}
+            partitionOverride={activeProfile.partition}
+            flashcardDueCount={flashcardDueCount}
+            onSelectApp={setActiveMiniApp}
           onOpenFlashcards={() => setFlashcardsOpen(true)}
           onSaveToFlashcard={(card) =>
             handleAddFlashcard({
@@ -5349,7 +5487,35 @@ export default function App() {
             void navigateTab(nextTab.id, url);
           }}
         />
+        </div>
       </div>
+
+      {/* Chrome-Style Mobile Bottom Navigation Bar (< md) */}
+      {!focusMode && (
+        <MobileBottomBar
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          tabCount={tabs.filter((t) => Boolean(t.isIncognito) === isIncognitoActive).length}
+          isIncognito={isIncognitoActive}
+          onGoBack={goBack}
+          onGoForward={goForward}
+          onNewTab={() => createNewTab(isIncognitoActive)}
+          onOpenTabSwitcher={() => setMobileTabSwitcherOpen(true)}
+          onOpenToolsMenu={() => setPageToolsOpen((v) => !v)}
+        />
+      )}
+
+      {/* Chrome-Style Full-Screen Mobile Tab Switcher Grid (< md) */}
+      <MobileTabSwitcher
+        open={mobileTabSwitcherOpen}
+        tabs={tabs}
+        activeTabId={activeTab.id}
+        onClose={() => setMobileTabSwitcherOpen(false)}
+        onSelectTab={selectTab}
+        onCloseTab={closeTab}
+        onNewTab={(incognito) => createNewTab(incognito)}
+        onCloseAllInMode={handleCloseAllTabsInMode}
+      />
 
       {/* Right-Click Smart Tab Context Menu (with Color Tab Group Picker) */}
       {tabContextMenu &&
@@ -5684,6 +5850,7 @@ export default function App() {
         onClose={() => setFlashcardsOpen(false)}
         onRateCard={handleRateFlashcard}
         onAddCard={handleAddFlashcard}
+        onUpdateCard={handleUpdateFlashcard}
         onDeleteCard={handleDeleteFlashcard}
       />
 

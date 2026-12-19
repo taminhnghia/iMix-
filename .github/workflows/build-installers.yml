@@ -63,6 +63,8 @@ jobs:
     timeout-minutes: 25
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      WIN_CSC_LINK: ''
+      ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: 'true'
       RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
@@ -70,9 +72,7 @@ jobs:
         with:
           node-version: 22
       - name: Sync Version to electron/package.json
-        shell: pwsh
-        run: |
-          node -e "const fs=require('fs');const p='electron/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.env.RELEASE_VERSION;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
+        run: node electron/sync-version.cjs
       - name: Install & Build Web UI
         run: |
           npm install --legacy-peer-deps
@@ -82,14 +82,17 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm run build:win
+      - name: Verify Built Windows Release Artifacts
+        shell: pwsh
+        run: Get-ChildItem -Force electron/release
       - name: Upload Windows Installer & Update Metadata
         uses: actions/upload-artifact@v6
         with:
           name: iMix-Browser-Windows-v${{ needs.prepare-version.outputs.version }}
           path: |
             electron/release/*.exe
-            electron/release/*.blockmap
             electron/release/latest.yml
+            electron/release/*.blockmap
           if-no-files-found: error
 
   build-macos:
@@ -100,6 +103,7 @@ jobs:
     timeout-minutes: 30
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: 'true'
       RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
@@ -107,8 +111,7 @@ jobs:
         with:
           node-version: 22
       - name: Sync Version to electron/package.json
-        run: |
-          node -e "const fs=require('fs');const p='electron/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.env.RELEASE_VERSION;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
+        run: node electron/sync-version.cjs
       - name: Install & Build Web UI
         run: |
           npm install --legacy-peer-deps
@@ -118,6 +121,8 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm run build:mac
+      - name: Verify Built macOS Release Artifacts
+        run: ls -la electron/release
       - name: Upload macOS Installers & Update Metadata
         uses: actions/upload-artifact@v6
         with:
@@ -125,8 +130,8 @@ jobs:
           path: |
             electron/release/*.dmg
             electron/release/*.zip
-            electron/release/*.blockmap
             electron/release/latest-mac.yml
+            electron/release/*.blockmap
           if-no-files-found: error
 
   build-android:

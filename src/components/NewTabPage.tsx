@@ -9,8 +9,13 @@ import {
   Headphones,
   Laptop,
   Lock,
+  Mic,
+  MicOff,
+  MoreHorizontal,
   Newspaper,
+  Pencil,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Search,
@@ -19,6 +24,7 @@ import {
   StickyNote,
   Trash2,
   Volume2,
+  X,
 } from 'lucide-react';
 import {
   BookmarkItem,
@@ -57,6 +63,14 @@ interface NewTabPageProps {
   onOpenCustomize: () => void;
   onOpenPasswords: () => void;
   onOpenNotes: () => void;
+  onOpenProfile?: () => void;
+  onOpenMenu?: () => void;
+  onOpenIncognito?: () => void;
+  onOpenHistory?: () => void;
+  onOpenQrTools?: () => void;
+  recentResumeItem?: { title: string; url: string } | null;
+  profileAvatarUrl?: string | null;
+  profileInitials?: string;
 }
 
 type SearchTarget = 'kairo' | 'wiki' | 'github';
@@ -89,10 +103,19 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   onOpenCustomize,
   onOpenPasswords,
   onOpenNotes,
+  onOpenProfile,
+  onOpenMenu,
+  onOpenIncognito,
+  onOpenHistory,
+  onOpenQrTools,
+  recentResumeItem,
+  profileAvatarUrl,
+  profileInitials = 'IM',
 }) => {
   const [query, setQuery] = useState('');
   const [searchTarget, setSearchTarget] = useState<SearchTarget>('kairo');
   const [showAddQuickDial, setShowAddQuickDial] = useState(false);
+  const [editingShortcuts, setEditingShortcuts] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newUrl, setNewUrl] = useState('');
   const [imgFailed, setImgFailed] = useState(false);
@@ -102,6 +125,33 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   const [loadingNews, setLoadingNews] = useState(false);
   const [forceShowNewsInLite, setForceShowNewsInLite] = useState(false);
   const [microFlipped, setMicroFlipped] = useState(false);
+  const [listeningVoice, setListeningVoice] = useState(false);
+
+  const handleVoiceSearch = () => {
+    if (typeof window === 'undefined') return;
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: new () => { lang: string; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void } }).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: new () => { lang: string; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void } }).webkitSpeechRecognition;
+    if (!SpeechRec) return;
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'vi-VN';
+      rec.interimResults = false;
+      setListeningVoice(true);
+      rec.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          setQuery(transcript);
+          onNavigate(transcript);
+        }
+      };
+      rec.onend = () => setListeningVoice(false);
+      rec.onerror = () => setListeningVoice(false);
+      rec.start();
+    } catch {
+      setListeningVoice(false);
+    }
+  };
 
   const dueFlashcard = useMemo(() => {
     if (flashcards.length === 0) return null;
@@ -322,7 +372,356 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
       )}
 
       <div className="relative z-10 h-full w-full overflow-y-auto">
-        <div className="min-h-full max-w-4xl mx-auto px-6 py-8 md:py-12 flex flex-col justify-between gap-8">
+        {/* CHROME-STYLE MOBILE NEW TAB EXPERIENCE (< md) */}
+        <div className="md:hidden min-h-full bg-[#F1F5FB] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 px-4 pt-safe pb-8 space-y-4">
+          {/* Top Utility Row: Customize + Overflow Menu (left) & Profile Avatar (right) */}
+          <div className="pt-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenCustomize}
+                aria-label="Tùy biến giao diện"
+                className="w-11 h-11 rounded-full bg-white dark:bg-slate-900 shadow-xs border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-sky-600 dark:text-sky-400 active:scale-95 transition-transform"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenMenu?.()}
+                aria-label="Menu tiện ích"
+                className="w-11 h-11 rounded-full bg-white dark:bg-slate-900 shadow-xs border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-sky-600 dark:text-sky-400 active:scale-95 transition-transform"
+              >
+                <MoreHorizontal className="w-5 h-5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenProfile?.()}
+              aria-label="Tài khoản & Hồ sơ"
+              className="w-11 h-11 rounded-full bg-white dark:bg-slate-900 p-0.5 shadow-xs border border-slate-200/70 dark:border-slate-800 flex items-center justify-center active:scale-95 transition-transform overflow-hidden"
+            >
+              {profileAvatarUrl ? (
+                <img
+                  src={profileAvatarUrl}
+                  alt="Hồ sơ"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full rounded-full object-cover"
+                />
+              ) : (
+                <span className="w-full h-full rounded-full bg-sky-600 text-white font-display text-xs font-bold flex items-center justify-center">
+                  {profileInitials}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Centered Brand Wordmark */}
+          <div className="pt-1 pb-1 flex flex-col items-center justify-center">
+            <div className="inline-flex items-center gap-2.5">
+              <ImixLogo className="w-9 h-9 shadow-sm" />
+              <span className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                {BRAND_NAME}
+              </span>
+            </div>
+          </div>
+
+          {/* Large Rounded Pill Omnibox Search Bar (with Voice Mic & Quick Tools) */}
+          <form onSubmit={handleSearchSubmit} className="space-y-3">
+            <div className="h-14 rounded-full bg-[#DCE4F2] dark:bg-slate-800/95 px-4 flex items-center gap-2.5 shadow-2xs focus-within:ring-2 focus-within:ring-sky-500/40">
+              <button
+                type="button"
+                onClick={() => setShowAddQuickDial((v) => !v)}
+                aria-label="Thêm lối tắt nhanh"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              >
+                <Plus className="w-5 h-5" />
+              </button>
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Tìm trên iMix hoặc nhập URL"
+                className="flex-1 min-w-0 bg-transparent text-[15px] text-slate-900 dark:text-white placeholder:text-slate-600 dark:placeholder:text-slate-400 focus:outline-none select-text"
+              />
+              <button
+                type="button"
+                onClick={handleVoiceSearch}
+                aria-label="Tìm kiếm bằng giọng nói"
+                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  listeningVoice
+                    ? 'bg-rose-500 text-white'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
+                }`}
+              >
+                {listeningVoice ? <MicOff className="w-4.5 h-4.5" /> : <Mic className="w-4.5 h-4.5" />}
+              </button>
+              {onOpenQrTools && (
+                <button
+                  type="button"
+                  onClick={onOpenQrTools}
+                  aria-label="Công cụ nhanh & Mã QR"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                >
+                  <QrCode className="w-4.5 h-4.5" />
+                </button>
+              )}
+            </div>
+
+            {/* 2-Column Quick Action Pill Buttons (Matching Chrome Mobile) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => (onOpenFlashcards ? onOpenFlashcards() : onOpenNotes())}
+                className="h-12 rounded-full bg-[#DCE4F2] dark:bg-slate-800/95 hover:bg-[#D0DBF0] dark:hover:bg-slate-700/90 text-slate-900 dark:text-slate-100 text-sm font-medium inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+              >
+                <GraduationCap className="w-4.5 h-4.5 text-sky-600 dark:text-sky-400" />
+                <span>Flashcards</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenIncognito?.()}
+                className="h-12 rounded-full bg-[#DCE4F2] dark:bg-slate-800/95 hover:bg-[#D0DBF0] dark:hover:bg-slate-700/90 text-slate-900 dark:text-slate-100 text-sm font-medium inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+              >
+                <EyeOff className="w-4.5 h-4.5 text-slate-700 dark:text-slate-200" />
+                <span>Ẩn danh</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Add Shortcut Inline Sheet (Mobile) */}
+          {showAddQuickDial && (
+            <form
+              onSubmit={handleQuickAddSubmit}
+              className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold">Thêm trang vào lối tắt</span>
+                <button
+                  type="button"
+                  onClick={() => setShowAddQuickDial(false)}
+                  className="p-1 text-slate-400"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <input
+                type="text"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="Tên trang (vd: Roar Coffee)"
+                className="w-full h-11 px-3.5 rounded-2xl text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-sky-500"
+                required
+              />
+              <input
+                type="text"
+                value={newUrl}
+                onChange={(e) => setNewUrl(e.target.value)}
+                placeholder="Địa chỉ (vd: roarcoffee.vn)"
+                className="w-full h-11 px-3.5 rounded-2xl text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-sky-500"
+                required
+              />
+              <button
+                type="submit"
+                className="w-full h-11 rounded-2xl text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700"
+              >
+                Lưu lối tắt
+              </button>
+            </form>
+          )}
+
+          {/* Chrome Mobile Circular Shortcuts Card (Horizontally Scrollable + Easy Delete Toggle) */}
+          <div className="rounded-3xl bg-white dark:bg-slate-900 p-4 shadow-2xs border border-slate-200/60 dark:border-slate-800/80 space-y-2.5">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Trang hay truy cập
+              </span>
+              <button
+                type="button"
+                onClick={() => setEditingShortcuts((v) => !v)}
+                className={`text-xs font-medium px-2 py-0.5 rounded-lg transition-colors ${
+                  editingShortcuts
+                    ? 'bg-sky-600 text-white'
+                    : 'text-sky-600 dark:text-sky-400'
+                }`}
+              >
+                {editingShortcuts ? 'Xong' : 'Sửa / Xóa'}
+              </button>
+            </div>
+            <div className="flex items-start gap-3 overflow-x-auto no-scrollbar pb-1">
+              {pinnedBookmarks.map((bm) => (
+                <div
+                  key={bm.id}
+                  className="relative flex flex-col items-center w-[72px] shrink-0"
+                >
+                  {editingShortcuts && (
+                    <button
+                      type="button"
+                      aria-label={`Xóa ${bm.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveBookmark(bm.id);
+                      }}
+                      className="absolute -top-1 right-1 z-10 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-sm"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(bm.url)}
+                    className="flex flex-col items-center gap-2 w-full active:scale-95 transition-transform"
+                  >
+                    <div className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center shadow-2xs">
+                      <SiteFavicon url={bm.url} title={bm.title} size="md" />
+                    </div>
+                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 text-center leading-tight line-clamp-2 w-full">
+                      {bm.title}
+                    </span>
+                  </button>
+                </div>
+              ))}
+
+              {/* + Thêm trang circle */}
+              <button
+                type="button"
+                onClick={() => setShowAddQuickDial(true)}
+                className="flex flex-col items-center gap-2 w-[72px] shrink-0 active:scale-95 transition-transform"
+              >
+                <div className="w-14 h-14 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                  <Plus className="w-6 h-6" />
+                </div>
+                <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 text-center leading-tight">
+                  Thêm trang
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Chrome Mobile "Tiếp tục duyệt xem thẻ này" Card */}
+          {recentResumeItem && (
+            <div className="rounded-3xl bg-white dark:bg-slate-900 p-4 shadow-2xs border border-slate-200/60 dark:border-slate-800/80 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Tiếp tục duyệt xem thẻ này
+                </h2>
+                {onOpenHistory && (
+                  <button
+                    type="button"
+                    onClick={onOpenHistory}
+                    className="text-xs font-medium text-sky-600 dark:text-sky-400"
+                  >
+                    Xem thêm
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate(recentResumeItem.url)}
+                className="w-full flex items-center gap-3 text-left active:opacity-80 transition-opacity"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                  <SiteFavicon url={recentResumeItem.url} title={recentResumeItem.title} size="md" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                    {recentResumeItem.title}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                    {recentResumeItem.url}
+                  </p>
+                </div>
+              </button>
+            </div>
+          )}
+
+          {/* Chrome Mobile "Khám phá" Discover Feed Card */}
+          {(!isLiteMode || forceShowNewsInLite) && (
+            <div className="rounded-3xl bg-white dark:bg-slate-900 p-4 shadow-2xs border border-slate-200/60 dark:border-slate-800/80 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Khám phá
+                </h2>
+                <div className="flex items-center gap-2">
+                  {onOpenMorningBriefing && (
+                    <button
+                      type="button"
+                      onClick={onOpenMorningBriefing}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                    >
+                      <Headphones className="w-3 h-3" />
+                      Nghe Tin
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void loadNewsstand(newsCategory)}
+                    aria-label="Làm mới bảng tin"
+                    className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingNews ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Mobile Discover Category Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {NEWS_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setNewsCategory(cat.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                      newsCategory === cat.id
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {newsItems.slice(0, 8).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.url, true)}
+                    className="w-full py-3.5 first:pt-1 last:pb-1 text-left flex flex-col gap-2 active:opacity-80"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-[15px] font-medium leading-snug text-slate-900 dark:text-white line-clamp-3 flex-1">
+                        {item.title}
+                      </p>
+                      {item.image && (
+                        <img
+                          src={item.image}
+                          alt={item.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="w-24 h-20 rounded-2xl object-cover shrink-0 bg-slate-100 dark:bg-slate-800"
+                        />
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <SiteFavicon url={item.url} title={item.source} size="sm" />
+                        <span className="truncate font-medium">{item.source}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>Đọc nhanh</span>
+                      </div>
+                      <MoreHorizontal className="w-4 h-4 shrink-0 opacity-60" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* FULL DESKTOP NEW TAB EXPERIENCE (>= md) */}
+        <div className="hidden md:flex min-h-full max-w-4xl mx-auto px-6 py-8 md:py-12 flex-col justify-between gap-8">
         {/* Top quiet metrics & action buttons */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div
@@ -553,13 +952,14 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                     <button
                       type="button"
                       aria-label={`Xóa lối tắt ${bm.title}`}
+                      title={`Xóa "${bm.title}"`}
                       onClick={(e) => {
                         e.stopPropagation();
                         onRemoveBookmark(bm.id);
                       }}
-                      className="opacity-0 group-hover:opacity-100 absolute top-2 right-2 p-1 rounded-md text-slate-400 hover:text-rose-500 transition-opacity"
+                      className="opacity-35 group-hover:opacity-100 absolute top-2 right-2 p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-all"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                     <div className="flex items-center gap-3">
                       <SiteFavicon
