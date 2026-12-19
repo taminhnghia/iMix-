@@ -15,9 +15,11 @@ const PORT = Number(process.env.PORT) || 3000;
 const MAX_REDIRECTS = 5;
 const MAX_BODY_BYTES = 2_000_000;
 const FETCH_TIMEOUT_MS = 8500;
-const CACHE_TTL_MS = 180_000; // 3-minute warm page cache
-const DNS_CACHE_TTL_MS = 300_000; // 5-minute safe DNS cache
-const MAX_CACHE_ITEMS = 80;
+const CACHE_TTL_MS = 420_000; // 7-minute fresh warm page cache
+const STALE_CACHE_TTL_MS = 1_200_000; // 20-minute stale-while-revalidate window
+const DNS_CACHE_TTL_MS = 900_000; // 15-minute safe DNS cache
+const MAX_CACHE_ITEMS = 240;
+const inflightServerRevalidate = new Set<string>();
 
 interface BlockedDetail {
   category: 'Quảng cáo' | 'Trình theo dõi' | 'Script nặng' | 'Pixel ẩn';
@@ -2074,10 +2076,12 @@ export function createApiApp() {
   const app = express();
   app.use(express.json({ limit: '100kb' }));
 
-  // Zero-dependency Gzip JSON compression for /api/* (5x-6x smaller payload transfer)
+  // Zero-dependency Brotli + Gzip JSON compression for /api/* (up to 7x smaller payload transfer)
   app.use('/api', (req, res, next) => {
     const acceptEncoding = String(req.headers['accept-encoding'] || '');
-    if (!acceptEncoding.includes('gzip')) {
+    const useBrotli = acceptEncoding.includes('br');
+    const useGzip = !useBrotli && acceptEncoding.includes('gzip');
+    if (!useBrotli && !useGzip) {
       next();
       return;
     }
@@ -2088,17 +2092,26 @@ export function createApiApp() {
         if (raw.length < 1024) {
           return origJson(body);
         }
-        zlib.gzip(raw, { level: 6 }, (err, compressed) => {
+        const onDone = (encoding: 'br' | 'gzip') => (err: Error | null, compressed: Buffer) => {
           if (err || res.headersSent) {
             if (!res.headersSent) origJson(body);
             return;
           }
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Content-Encoding', encoding);
           res.setHeader('Vary', 'Accept-Encoding');
           res.setHeader('Content-Length', String(compressed.length));
           res.end(compressed);
-        });
+        };
+        if (useBrotli) {
+          zlib.brotliCompress(
+            raw,
+            { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
+            onDone('br')
+          );
+        } else {
+          zlib.gzip(raw, { level: 6 }, onDone('gzip'));
+        }
         return res;
       } catch {
         return origJson(body);
@@ -2114,6 +2127,7 @@ export function createApiApp() {
     const category: 'tonghop' | 'congnghe' | 'kinhdoanh' | 'thegioi' =
       rawCat === 'congnghe' || rawCat === 'kinhdoanh' || rawCat === 'thegioi' ? rawCat : 'tonghop';
 
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     const cached = newsstandCache.get(category);
     if (cached && Date.now() - cached.timestamp < NEWSSTAND_TTL_MS) {
       res.json({
@@ -3046,12 +3060,45 @@ export function createApiApp() {
 
     const cacheKey = `${rawUrl}::${adBlockLevel}::${httpsOnly}::${liteMode ? 'lite' : 'full'}`;
     const cached = pageCache.get(cacheKey);
-    if (!bypassCache && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    const cacheAge = cached ? Date.now() - cached.timestamp : Infinity;
+    if (!bypassCache && cached && cacheAge < STALE_CACHE_TTL_MS) {
+      // Touch LRU order
+      pageCache.delete(cacheKey);
+      pageCache.set(cacheKey, cached);
+      res.setHeader('Cache-Control', 'private, max-age=30, stale-while-revalidate=300');
       res.json({
         ...cached.payload,
         fromCache: true,
-        loadTimeMs: Math.max(2, Date.now() - startedAt),
+        loadTimeMs: Math.max(1, Date.now() - startedAt),
       });
+      // Background stale-while-revalidate when older than fresh window
+      if (cacheAge >= CACHE_TTL_MS && !inflightServerRevalidate.has(cacheKey)) {
+        inflightServerRevalidate.add(cacheKey);
+        void (async () => {
+          try {
+            const refreshed = await safeFetchHtml(rawUrl, httpsOnly, antiFingerprint);
+            if (!refreshed.isNonHtml) {
+              const processed = processAndSanitizePage(
+                refreshed.html,
+                refreshed.finalUrl,
+                adBlockLevel,
+                refreshed.canEmbedDirect,
+                refreshed.strippedTrackersCount,
+                refreshed.status,
+                liteMode
+              );
+              pageCache.set(cacheKey, {
+                timestamp: Date.now(),
+                payload: { ...processed, status: refreshed.status },
+              });
+            }
+          } catch {
+            // Keep existing warm cache on transient background refresh error
+          } finally {
+            inflightServerRevalidate.delete(cacheKey);
+          }
+        })();
+      }
       return;
     }
 

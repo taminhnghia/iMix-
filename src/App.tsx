@@ -5,12 +5,15 @@ import {
   ArrowLeftRight,
   ArrowRight,
   Calculator,
+  Check,
+  ChevronDown,
   Clapperboard,
   ClipboardPaste,
   Columns2,
   Copy,
   Download,
   EyeOff,
+  Folder,
   FolderKanban,
   GraduationCap,
   Home,
@@ -22,12 +25,14 @@ import {
   Minus,
   Moon,
   MoreVertical,
+  Pencil,
   Pin,
   Plus,
   RefreshCw,
   RotateCcw,
   Route,
   Search,
+  Share2,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -71,7 +76,13 @@ import {
   fetchPageDeduplicated,
   getCachedPage,
   scheduleHoverPrefetch,
+  warmBookmarksInBackground,
 } from './lib/pageCache';
+import {
+  exportFullImixBackup,
+  parseImixBackupFile,
+  restoreLocalBackupExtras,
+} from './lib/backupRestore';
 import {
   clearBrowserPin,
   getStoredPinLock,
@@ -178,6 +189,7 @@ import { BossKeyOverlay } from './components/BossKeyOverlay';
 import { PageToolsPopover, type AutoRefreshConfig } from './components/PageToolsPopover';
 import { TempMailModal } from './components/TempMailModal';
 import { TabPackModal } from './components/TabPackModal';
+import { TabSearchPopover } from './components/TabSearchPopover';
 import { DemoPrivacyOverlay } from './components/DemoPrivacyOverlay';
 import { LandingPage } from './components/LandingPage';
 import {
@@ -563,6 +575,15 @@ export default function App() {
     loadFlashcardStreak()
   );
   const [flashcardsOpen, setFlashcardsOpen] = useState(false);
+  const [tabSearchOpen, setTabSearchOpen] = useState(false);
+  const [draggedBookmarkId, setDraggedBookmarkId] = useState<string | null>(null);
+  const [openBookmarkFolder, setOpenBookmarkFolder] = useState<string | null>(null);
+  const [editingBookmark, setEditingBookmark] = useState<{
+    id: string;
+    title: string;
+    url: string;
+    folder: string;
+  } | null>(null);
   const [eyeCare, setEyeCare] = useState<EyeCareConfig>(() => loadEyeCareConfig());
   const [eyeCareNowTick, setEyeCareNowTick] = useState(() => Date.now());
   const [smartSelection, setSmartSelection] = useState<TextSelectionPayload | null>(null);
@@ -1019,6 +1040,29 @@ export default function App() {
       settings.liteMode,
     ]
   );
+
+  // Idle background warming of top bookmarks so clicking them feels instant
+  const warmedBookmarksRef = useRef(false);
+  useEffect(() => {
+    if (warmedBookmarksRef.current || isElectronDesktop() || cloud.bookmarks.length === 0) return;
+    warmedBookmarksRef.current = true;
+    const urls = [
+      ...cloud.bookmarks.filter((b) => b.isPinned).map((b) => b.url),
+      ...cloud.bookmarks.filter((b) => !b.isPinned).map((b) => b.url),
+    ].slice(0, 6);
+    warmBookmarksInBackground(urls, {
+      adBlockLevel: settings.adBlockLevel,
+      httpsOnly: settings.httpsOnly,
+      antiFingerprint: settings.antiFingerprint,
+      liteMode: Boolean(settings.liteMode),
+    });
+  }, [
+    cloud.bookmarks,
+    settings.adBlockLevel,
+    settings.httpsOnly,
+    settings.antiFingerprint,
+    settings.liteMode,
+  ]);
 
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -1667,16 +1711,86 @@ export default function App() {
     [activeTab.id, activeTab.renderMode, activeTab.url]
   );
 
-  // Multi-profile management (each profile has its own isolated Electron cookie partition)
+  // Persist & restore isolated tab sessions per browser profile
+  const saveTabsForProfile = useCallback(
+    (profileId: string, tabList: BrowserTab[], currentActiveId: string) => {
+      try {
+        const cleanTabs = tabList
+          .filter((t) => !t.isIncognito)
+          .slice(0, 24)
+          .map((t) => ({
+            ...t,
+            pageContent: null,
+            searchResults: [],
+            isLoading: false,
+            error: null,
+          }));
+        localStorage.setItem(
+          `imix_profile_tabs_v1_${profileId}`,
+          JSON.stringify({ tabs: cleanTabs, activeTabId: currentActiveId })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    []
+  );
+
+  const loadTabsForProfile = useCallback(
+    (profileId: string, fallbackWorkspace: WorkspaceId): { tabs: BrowserTab[]; activeTabId: string } | null => {
+      try {
+        const raw = localStorage.getItem(`imix_profile_tabs_v1_${profileId}`);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as { tabs?: BrowserTab[]; activeTabId?: string };
+        if (!Array.isArray(parsed.tabs) || parsed.tabs.length === 0) return null;
+        const restored = parsed.tabs.map((t) => ({
+          ...t,
+          workspaceId: t.workspaceId || fallbackWorkspace,
+          pageContent: null,
+          searchResults: [],
+          isLoading: false,
+          error: null,
+        }));
+        const validActive = restored.some((t) => t.id === parsed.activeTabId)
+          ? (parsed.activeTabId as string)
+          : restored[0].id;
+        return { tabs: restored, activeTabId: validActive };
+      } catch {
+        return null;
+      }
+    },
+    []
+  );
+
+  // Multi-profile management (each profile has its own isolated Electron cookie partition + tab session)
   const handleSelectProfile = useCallback(
     (profileId: string) => {
       const target = profiles.find((p) => p.id === profileId);
-      if (!target) return;
+      if (!target || target.id === activeProfileId) return;
+      saveTabsForProfile(activeProfileId, tabsRef.current, activeTab.id);
+      const restored = loadTabsForProfile(target.id, target.workspaceId);
+      if (restored) {
+        setTabs(restored.tabs);
+        setActiveTabId(restored.activeTabId);
+      } else {
+        const fresh = createInitialTab(target.workspaceId, false);
+        setTabs([fresh]);
+        setActiveTabId(fresh.id);
+      }
       setActiveProfileId(target.id);
-      switchWorkspace(target.workspaceId);
+      setWorkspaceId(target.workspaceId);
       cloud.updateSettings({ accentColor: target.color });
+      showQuickToast(`Đã chuyển sang hồ sơ "${target.name}" (tab & cookie riêng)`);
     },
-    [profiles, switchWorkspace, cloud.updateSettings]
+    [
+      profiles,
+      activeProfileId,
+      activeTab.id,
+      saveTabsForProfile,
+      loadTabsForProfile,
+      cloud.updateSettings,
+      showQuickToast,
+    ]
   );
 
   const handleCreateProfile = useCallback(
@@ -1693,12 +1807,147 @@ export default function App() {
         partition: `persist:kairo-${id}`,
         createdAtMs: Date.now(),
       };
+      saveTabsForProfile(activeProfileId, tabsRef.current, activeTab.id);
+      const freshTab = createInitialTab('work', false);
       setProfiles((prev) => [...prev, created]);
+      setTabs([freshTab]);
+      setActiveTabId(freshTab.id);
       setActiveProfileId(created.id);
+      setWorkspaceId('work');
       cloud.updateSettings({ accentColor: created.color });
       showQuickToast(`Đã tạo & chuyển sang hồ sơ "${created.name}"`);
     },
-    [cloud.updateSettings, showQuickToast]
+    [activeProfileId, activeTab.id, saveTabsForProfile, cloud.updateSettings, showQuickToast]
+  );
+
+  // Smart Tab Search & Mobile Gesture / Share Handlers
+  const handleCloseTabsByDomain = useCallback(
+    (domain: string) => {
+      const cleanDomain = domain.toLowerCase();
+      setTabs((prev) => {
+        const remaining = prev.filter((t) => {
+          if (t.isPinned) return true;
+          const d = extractDomain(t.url)?.toLowerCase();
+          return d !== cleanDomain;
+        });
+        if (remaining.length === 0) {
+          const fresh = createInitialTab(workspaceId, false);
+          setActiveTabId(fresh.id);
+          return [fresh];
+        }
+        if (!remaining.some((t) => t.id === activeTab.id)) {
+          setActiveTabId(remaining[0].id);
+        }
+        return remaining;
+      });
+      showQuickToast(`Đã đóng các tab thuộc ${domain}`);
+    },
+    [workspaceId, activeTab.id, showQuickToast]
+  );
+
+  const handleReopenSpecificClosedTab = useCallback(
+    (record: ClosedTabRecord) => {
+      setClosedTabs((prev) => prev.filter((c) => !(c.url === record.url && c.closedAt === record.closedAt)));
+      const next = createInitialTab(record.workspaceId || workspaceId, false);
+      setTabs((prev) => [...prev, next]);
+      setActiveTabId(next.id);
+      void navigateTab(next.id, record.url);
+    },
+    [workspaceId, navigateTab]
+  );
+
+  const handleCycleMobileTab = useCallback(
+    (delta: -1 | 1) => {
+      const sameMode = tabs.filter((t) => Boolean(t.isIncognito) === Boolean(activeTab.isIncognito));
+      if (sameMode.length <= 1) return;
+      const idx = sameMode.findIndex((t) => t.id === activeTab.id);
+      const nextIdx = (idx + delta + sameMode.length) % sameMode.length;
+      const target = sameMode[nextIdx];
+      if (target) {
+        setActiveTabId(target.id);
+        showQuickToast(`Tab ${nextIdx + 1}/${sameMode.length}: ${target.title}`);
+      }
+    },
+    [tabs, activeTab.id, activeTab.isIncognito, showQuickToast]
+  );
+
+  const handleShareActivePage = useCallback(async () => {
+    if (!/^https?:\/\//i.test(activeTab.url)) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: activeTab.title || 'iMix Browser',
+          url: activeTab.url,
+        });
+        return;
+      } catch {
+        // user cancelled share sheet or unsupported
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(activeTab.url);
+      showQuickToast('Đã sao chép đường dẫn để chia sẻ!');
+    } catch {
+      showQuickToast('Không thể sao chép liên kết.');
+    }
+  }, [activeTab.title, activeTab.url, showQuickToast]);
+
+  const handleExportFullBackup = useCallback(() => {
+    const res = exportFullImixBackup({
+      settings,
+      bookmarks: cloud.bookmarks,
+      flashcards,
+      flashcardStreak,
+      notes,
+      profiles,
+    });
+    showQuickToast(`Đã xuất ${res.totalRecords} mục vào ${res.fileName}`);
+  }, [settings, cloud.bookmarks, flashcards, flashcardStreak, notes, profiles, showQuickToast]);
+
+  const handleImportFullBackup = useCallback(
+    async (file: File) => {
+      try {
+        const raw = await file.text();
+        const data = parseImixBackupFile(raw);
+        restoreLocalBackupExtras(data);
+        if (data.settings) {
+          cloud.updateSettings(data.settings);
+        }
+        if (Array.isArray(data.bookmarks) && data.bookmarks.length > 0) {
+          for (const bm of data.bookmarks.slice(0, 80)) {
+            if (bm?.url && /^https?:\/\//i.test(bm.url)) {
+              const exists = cloud.bookmarks.some((b) => b.url === bm.url);
+              if (!exists) {
+                await cloud.addBookmark({
+                  title: bm.title || bm.url,
+                  url: bm.url,
+                  folder: bm.folder || 'Lối tắt',
+                  isPinned: Boolean(bm.isPinned),
+                });
+              }
+            }
+          }
+        }
+        if (Array.isArray(data.flashcards) && data.flashcards.length > 0) {
+          setFlashcards(data.flashcards);
+          saveFlashcards(data.flashcards);
+        }
+        if (data.flashcardStreak) {
+          setFlashcardStreak(data.flashcardStreak);
+        }
+        if (Array.isArray(data.notes) && data.notes.length > 0) {
+          setNotes(data.notes);
+        }
+        if (Array.isArray(data.profiles) && data.profiles.length > 0) {
+          setProfiles(data.profiles);
+        }
+        showQuickToast('Đã khôi phục toàn bộ dữ liệu từ file sao lưu iMix!');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'File sao lưu không hợp lệ.';
+        showQuickToast(msg);
+      }
+    },
+    [cloud, showQuickToast]
   );
 
   const handleUpdateProfile = useCallback(
@@ -2718,6 +2967,8 @@ export default function App() {
         onTriggerLock={handleTriggerLock}
         onOpenPasswords={() => setSidePanel('passwords')}
         onOpenDownloads={() => setDownloadsOpen(true)}
+        onExportFullBackup={handleExportFullBackup}
+        onImportFullBackup={handleImportFullBackup}
       />
     ),
     [
@@ -2752,6 +3003,8 @@ export default function App() {
       handleToggleRoutingRule,
       handleDeleteRoutingRule,
       handleTriggerLock,
+      handleExportFullBackup,
+      handleImportFullBackup,
     ]
   );
 
@@ -3492,6 +3745,9 @@ export default function App() {
       } else if (mod && !e.shiftKey && key === 'p') {
         e.preventDefault();
         handlePrintActivePage();
+      } else if (mod && e.shiftKey && key === 'a') {
+        e.preventDefault();
+        setTabSearchOpen((v) => !v);
       } else if (isDesktopApp && mod && e.shiftKey && key === 'i') {
         e.preventDefault();
         handleOpenDevTools();
@@ -3506,6 +3762,9 @@ export default function App() {
         createNewTab(true);
       } else if (e.key === 'Escape') {
         if (smartSelection) setSmartSelection(null);
+        else if (editingBookmark) setEditingBookmark(null);
+        else if (openBookmarkFolder) setOpenBookmarkFolder(null);
+        else if (tabSearchOpen) setTabSearchOpen(false);
         else if (pageExtractorOpen) setPageExtractorOpen(false);
         else if (pinSetupOpen) setPinSetupOpen(false);
         else if (flashcardsOpen) setFlashcardsOpen(false);
@@ -4216,6 +4475,19 @@ export default function App() {
                 <Plus className="w-4 h-4" />
               </button>
 
+              <button
+                type="button"
+                onClick={() => setTabSearchOpen((v) => !v)}
+                title="Tìm kiếm tab thông minh (Ctrl+Shift+A)"
+                className={`p-1.5 rounded-lg transition-colors shrink-0 ${
+                  tabSearchOpen
+                    ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/80 dark:hover:bg-slate-800'
+                }`}
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+
               {workspaceTabs.filter((t) => t.url.startsWith('http')).length >= 2 && (
                 <button
                   type="button"
@@ -4460,6 +4732,17 @@ export default function App() {
                         )}
                       </button>
                     )}
+
+                  {activeTab.url.startsWith('http') && (
+                    <button
+                      type="button"
+                      onClick={() => void handleShareActivePage()}
+                      title="Chia sẻ nhanh trang này"
+                      className="md:hidden p-1 rounded-md text-slate-500 hover:text-sky-500 transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
 
                   {activeTab.url.startsWith('http') && (
                     <button
@@ -4775,40 +5058,186 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. OPTIONAL BOOKMARK BAR WITH REAL FAVICONS + EASY 1-CLICK DELETE + HOVER PREFETCH (Desktop >= md) */}
-      {!focusMode && !demoMode && settings.showBookmarkBar && !isIncognitoActive && cloud.bookmarks.length > 0 && (
-        <div className="hidden md:flex px-3 py-1 bg-slate-50 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 items-center gap-1 overflow-x-auto no-scrollbar text-xs">
-          {cloud.bookmarks.map((bm) => (
-            <div
-              key={bm.id}
-              className="group inline-flex items-center rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0 max-w-[200px]"
-            >
-              <button
-                type="button"
-                onMouseEnter={() => prefetchUrl(bm.url)}
-                onClick={() => void navigateTab(activeTab.id, bm.url)}
-                className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white whitespace-nowrap min-w-0"
-              >
-                <SiteFavicon url={bm.url} title={bm.title} size="sm" />
-                <span className="truncate">{bm.title}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={`Xóa dấu trang ${bm.title}`}
-                title={`Xóa "${bm.title}" khỏi thanh dấu trang`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void cloud.removeBookmark(bm.id);
-                  showQuickToast(`Đã xóa "${bm.title}" khỏi dấu trang`);
+      {/* 3. UPGRADED BOOKMARK BAR: DRAG-AND-DROP REORDER + FOLDER DROPDOWNS + QUICK INLINE EDIT & 1-CLICK DELETE (Desktop >= md) */}
+      {!focusMode && !demoMode && settings.showBookmarkBar && !isIncognitoActive && cloud.bookmarks.length > 0 && (() => {
+        const defaultFolders = new Set(['', 'Lối tắt', 'Chung', 'Trang chủ']);
+        const topLevelBookmarks = cloud.bookmarks.filter((b) => defaultFolders.has((b.folder || '').trim()));
+        const folderGroups = new Map<string, typeof cloud.bookmarks>();
+        for (const bm of cloud.bookmarks) {
+          const folderName = (bm.folder || '').trim();
+          if (!defaultFolders.has(folderName)) {
+            const list = folderGroups.get(folderName) || [];
+            list.push(bm);
+            folderGroups.set(folderName, list);
+          }
+        }
+        return (
+          <div className="hidden md:flex relative px-3 py-1 bg-slate-50 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 items-center gap-1 overflow-x-auto no-scrollbar text-xs">
+            {/* Custom Folder Dropdown Pills */}
+            {Array.from(folderGroups.entries()).map(([folderName, items]) => {
+              const isOpen = openBookmarkFolder === folderName;
+              return (
+                <div key={folderName} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setOpenBookmarkFolder(isOpen ? null : folderName)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-medium transition-colors whitespace-nowrap ${
+                      isOpen
+                        ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Folder className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span className="max-w-[120px] truncate">{folderName}</span>
+                    <span className="text-[10px] text-slate-400 tabular-nums">{items.length}</span>
+                  </button>
+                </div>
+              );
+            })}
+
+            {/* Top-Level Bookmarks (Draggable + Quick Edit + Easy Delete) */}
+            {topLevelBookmarks.map((bm) => (
+              <div
+                key={bm.id}
+                draggable
+                onDragStart={() => setDraggedBookmarkId(bm.id)}
+                onDragOver={(e) => {
+                  e.preventDefault();
                 }}
-                className="p-1 mr-0.5 rounded-md text-slate-400 opacity-45 group-hover:opacity-100 hover:text-rose-600 hover:bg-rose-500/15 transition-all shrink-0"
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (draggedBookmarkId && draggedBookmarkId !== bm.id) {
+                    void cloud.reorderBookmarks(draggedBookmarkId, bm.id);
+                  }
+                  setDraggedBookmarkId(null);
+                }}
+                onDragEnd={() => setDraggedBookmarkId(null)}
+                className={`group inline-flex items-center rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0 max-w-[215px] ${
+                  draggedBookmarkId === bm.id ? 'opacity-40' : ''
+                }`}
               >
-                <X className="w-3 h-3" />
-              </button>
+                <button
+                  type="button"
+                  onMouseEnter={() => prefetchUrl(bm.url)}
+                  onClick={() => void navigateTab(activeTab.id, bm.url)}
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white whitespace-nowrap min-w-0 cursor-pointer"
+                >
+                  <SiteFavicon url={bm.url} title={bm.title} size="sm" />
+                  <span className="truncate">{bm.title}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Sửa dấu trang ${bm.title}`}
+                  title={`Sửa tên / thư mục "${bm.title}"`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setEditingBookmark({
+                      id: bm.id,
+                      title: bm.title,
+                      url: bm.url,
+                      folder: bm.folder || 'Lối tắt',
+                    });
+                  }}
+                  className="p-1 rounded-md text-slate-400 opacity-0 group-hover:opacity-100 hover:text-sky-600 hover:bg-sky-500/15 transition-all shrink-0"
+                >
+                  <Pencil className="w-2.5 h-2.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Xóa dấu trang ${bm.title}`}
+                  title={`Xóa "${bm.title}" khỏi thanh dấu trang`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void cloud.removeBookmark(bm.id);
+                    showQuickToast(`Đã xóa "${bm.title}" khỏi dấu trang`);
+                  }}
+                  className="p-1 mr-0.5 rounded-md text-slate-400 opacity-45 group-hover:opacity-100 hover:text-rose-600 hover:bg-rose-500/15 transition-all shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+
+      {/* Bookmark Folder Dropdown Overlay (Desktop) */}
+      {openBookmarkFolder && (() => {
+        const folderItems = cloud.bookmarks.filter(
+          (b) => (b.folder || '').trim() === openBookmarkFolder
+        );
+        if (folderItems.length === 0) return null;
+        return (
+          <div className="fixed inset-0 z-40" onClick={() => setOpenBookmarkFolder(null)}>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="fixed top-[116px] left-4 w-72 max-h-80 overflow-y-auto rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 shadow-2xl p-2 space-y-1 text-xs"
+            >
+              <div className="px-2 py-1 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                  <Folder className="w-3.5 h-3.5 text-amber-500" />
+                  {openBookmarkFolder}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpenBookmarkFolder(null)}
+                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+              {folderItems.map((bm) => (
+                <div
+                  key={bm.id}
+                  className="group flex items-center gap-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <button
+                    type="button"
+                    onMouseEnter={() => prefetchUrl(bm.url)}
+                    onClick={() => {
+                      setOpenBookmarkFolder(null);
+                      void navigateTab(activeTab.id, bm.url);
+                    }}
+                    className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 text-left"
+                  >
+                    <SiteFavicon url={bm.url} title={bm.title} size="sm" />
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                      {bm.title}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Sửa dấu trang"
+                    onClick={() => {
+                      setOpenBookmarkFolder(null);
+                      setEditingBookmark({
+                        id: bm.id,
+                        title: bm.title,
+                        url: bm.url,
+                        folder: bm.folder || 'Lối tắt',
+                      });
+                    }}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Xóa dấu trang"
+                    onClick={() => {
+                      void cloud.removeBookmark(bm.id);
+                      showQuickToast(`Đã xóa "${bm.title}" khỏi dấu trang`);
+                    }}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* 3b. NON-INTRUSIVE NATIVE ENGINE AUTO-UPDATE BANNER (with live % progress bar) */}
       {!focusMode &&
@@ -5490,7 +5919,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Chrome-Style Mobile Bottom Navigation Bar (< md) */}
+      {/* Chrome-Style Mobile Bottom Navigation Bar (< md) with Swipe Left/Right Tab Switching */}
       {!focusMode && (
         <MobileBottomBar
           canGoBack={canGoBack}
@@ -5502,6 +5931,8 @@ export default function App() {
           onNewTab={() => createNewTab(isIncognitoActive)}
           onOpenTabSwitcher={() => setMobileTabSwitcherOpen(true)}
           onOpenToolsMenu={() => setPageToolsOpen((v) => !v)}
+          onPrevTab={() => handleCycleMobileTab(-1)}
+          onNextTab={() => handleCycleMobileTab(1)}
         />
       )}
 
@@ -5847,6 +6278,7 @@ export default function App() {
       <FlashcardsModal
         open={flashcardsOpen}
         cards={flashcards}
+        streak={flashcardStreak}
         onClose={() => setFlashcardsOpen(false)}
         onRateCard={handleRateFlashcard}
         onAddCard={handleAddFlashcard}
@@ -6232,6 +6664,116 @@ export default function App() {
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900/95 text-white border border-slate-700 shadow-xl text-xs font-medium">
           <Route className="w-3.5 h-3.5 text-sky-400 shrink-0" />
           <span>{routingToast}</span>
+        </div>
+      )}
+
+      {/* Smart Tab Search Popover (Ctrl+Shift+A) */}
+      <TabSearchPopover
+        open={tabSearchOpen}
+        tabs={tabs}
+        activeTabId={activeTab.id}
+        closedTabs={closedTabs}
+        onClose={() => setTabSearchOpen(false)}
+        onSelectTab={(tabId) => {
+          selectTab(tabId);
+          setTabSearchOpen(false);
+        }}
+        onCloseTab={closeTab}
+        onToggleMuteTab={toggleTabMute}
+        onCloseTabsByDomain={handleCloseTabsByDomain}
+        onReopenClosedTab={handleReopenSpecificClosedTab}
+      />
+
+      {/* Quick Inline Bookmark Edit Modal */}
+      {editingBookmark && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
+          onClick={() => setEditingBookmark(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cleanTitle = editingBookmark.title.trim();
+              const cleanUrl = editingBookmark.url.trim();
+              if (!cleanTitle || !cleanUrl) return;
+              void cloud.updateBookmark(editingBookmark.id, {
+                title: cleanTitle,
+                url: cleanUrl,
+                folder: editingBookmark.folder.trim() || 'Lối tắt',
+              });
+              setEditingBookmark(null);
+              showQuickToast(`Đã cập nhật dấu trang "${cleanTitle}"`);
+            }}
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-3.5 text-slate-900 dark:text-slate-100"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-sm font-semibold">Chỉnh sửa dấu trang</h3>
+              <button
+                type="button"
+                onClick={() => setEditingBookmark(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              <div>
+                <label className="text-[11px] font-medium text-slate-500">Tên hiển thị</label>
+                <input
+                  type="text"
+                  required
+                  value={editingBookmark.title}
+                  onChange={(e) =>
+                    setEditingBookmark((prev) => (prev ? { ...prev, title: e.target.value } : null))
+                  }
+                  className="mt-1 w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-slate-500">Đường dẫn (URL)</label>
+                <input
+                  type="url"
+                  required
+                  value={editingBookmark.url}
+                  onChange={(e) =>
+                    setEditingBookmark((prev) => (prev ? { ...prev, url: e.target.value } : null))
+                  }
+                  className="mt-1 w-full px-3 py-2 rounded-xl text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-slate-500">
+                  Thư mục (để "Lối tắt" sẽ nằm trực tiếp trên thanh; nhập tên khác để gom thành thư mục)
+                </label>
+                <input
+                  type="text"
+                  value={editingBookmark.folder}
+                  onChange={(e) =>
+                    setEditingBookmark((prev) => (prev ? { ...prev, folder: e.target.value } : null))
+                  }
+                  placeholder="VD: Lối tắt, Công việc, AI, Tài chính..."
+                  className="mt-1 w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingBookmark(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Lưu thay đổi
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

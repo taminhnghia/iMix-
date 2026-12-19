@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
+  BarChart3,
   BookOpen,
   Check,
   CheckCircle2,
   Download,
+  Flame,
   GraduationCap,
   HelpCircle,
   Keyboard,
   Languages,
+  ListPlus,
   Loader2,
   Pencil,
   Plus,
@@ -22,17 +25,20 @@ import {
 import {
   detectIsVietnamese,
   exportFlashcardsCsv,
+  getLast7DaysStudyChart,
   lookupEnglishDictionary,
   SPECIALIZED_VOCAB_PACKS,
   type FlashcardDeck,
   type FlashcardItem,
   type FlashcardRating,
+  type FlashcardStreak,
   type SpecializedVocabPack,
 } from '../lib/flashcards';
 
 interface FlashcardsModalProps {
   open: boolean;
   cards: FlashcardItem[];
+  streak?: FlashcardStreak;
   onClose: () => void;
   onRateCard: (id: string, rating: FlashcardRating) => void;
   onAddCard: (input: {
@@ -63,6 +69,7 @@ const DECKS: FlashcardDeck[] = [
 export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
   open,
   cards,
+  streak,
   onClose,
   onRateCard,
   onAddCard,
@@ -100,6 +107,12 @@ export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
   const [newCardDeck, setNewCardDeck] = useState<FlashcardDeck>('Từ web');
   const [translating, setTranslating] = useState(false);
   const [inputIsVi, setInputIsVi] = useState(true);
+
+  // Bulk import state
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
 
   // Inline Edit Card state
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
@@ -266,6 +279,85 @@ export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const handleBulkImport = async () => {
+    if (bulkRunning) return;
+    const rawLines = bulkText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 40);
+    if (rawLines.length === 0) return;
+
+    setBulkRunning(true);
+    setBulkNotice(null);
+    let added = 0;
+
+    try {
+      // Process in small parallel batches of 4 for fast throughput without rate-limiting
+      for (let i = 0; i < rawLines.length; i += 4) {
+        const batch = rawLines.slice(i, i + 4);
+        const results = await Promise.all(
+          batch.map(async (line) => {
+            const sepMatch = line.match(/^(.+?)\s*(?:\||—|–|\t|\s-\s|:\s)\s*(.+)$/);
+            if (sepMatch) {
+              const left = sepMatch[1].trim();
+              const right = sepMatch[2].trim();
+              if (!left || !right) return null;
+              const leftIsVi = detectIsVietnamese(left) && !detectIsVietnamese(right);
+              return {
+                frontEn: leftIsVi ? right : left,
+                backVi: leftIsVi ? left : right,
+              };
+            }
+            const isVi = detectIsVietnamese(line);
+            const toLang = isVi ? 'en' : 'vi';
+            try {
+              const res = await fetch(`/api/translate?text=${encodeURIComponent(line)}&to=${toLang}`);
+              if (!res.ok) return null;
+              const data = (await res.json()) as { translated?: string };
+              const translated = (data.translated || '').trim();
+              if (!translated) return null;
+              return {
+                frontEn: isVi ? translated : line,
+                backVi: isVi ? line : translated,
+              };
+            } catch {
+              return null;
+            }
+          })
+        );
+
+        for (const item of results) {
+          if (!item) continue;
+          const dup = cards.some(
+            (c) => c.frontEn.toLowerCase() === item.frontEn.toLowerCase()
+          );
+          if (dup) continue;
+          onAddCard({
+            frontEn: item.frontEn,
+            backVi: item.backVi,
+            deck: newCardDeck,
+          });
+          added += 1;
+        }
+      }
+
+      if (added > 0) {
+        setBulkText('');
+        setBulkNotice(`Đã dịch & nhập ${added} thẻ mới vào bộ "${newCardDeck}".`);
+      } else {
+        setBulkNotice('Không có thẻ mới nào được thêm (có thể các từ đã tồn tại).');
+      }
+      window.setTimeout(() => setBulkNotice(null), 3500);
+    } finally {
+      setBulkRunning(false);
+    }
+  };
+
+  const chartPoints = getLast7DaysStudyChart(streak);
+  const chartMax = Math.max(streak?.dailyGoal || 5, ...chartPoints.map((p) => p.count), 1);
+  const weekTotal = chartPoints.reduce((acc, p) => acc + p.count, 0);
 
   const manageFiltered = cards.filter((c) => {
     if (selectedDeck !== 'all' && c.deck !== selectedDeck) return false;
@@ -549,6 +641,60 @@ export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
                       </button>
                     </div>
                   )}
+                  {/* 7-Day Study Activity Chart */}
+                  <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                        <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
+                        Tiến độ ôn tập 7 ngày qua
+                      </span>
+                      <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
+                          <Flame className="w-3.5 h-3.5" />
+                          {streak?.streakDays || 0} ngày liên tiếp
+                        </span>
+                        <span>Tổng tuần: {weekTotal} thẻ</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-2 items-end h-20 pt-2">
+                      {chartPoints.map((pt) => {
+                        const pct = pt.count > 0 ? Math.max(16, Math.round((pt.count / chartMax) * 100)) : 6;
+                        const hitGoal = pt.count >= (streak?.dailyGoal || 5);
+                        return (
+                          <div key={pt.date} className="flex flex-col items-center gap-1 h-full justify-end">
+                            <span className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 leading-none">
+                              {pt.count > 0 ? pt.count : ''}
+                            </span>
+                            <div className="w-full max-w-[30px] flex-1 flex items-end">
+                              <div
+                                title={`${pt.date}: ${pt.count} thẻ`}
+                                style={{ height: `${pct}%` }}
+                                className={`w-full rounded-t-md transition-all duration-300 ${
+                                  pt.count === 0
+                                    ? 'bg-slate-200 dark:bg-slate-800'
+                                    : hitGoal
+                                    ? 'bg-emerald-500 dark:bg-emerald-400'
+                                    : pt.isToday
+                                    ? 'bg-sky-500'
+                                    : 'bg-sky-400/75 dark:bg-sky-500/70'
+                                }`}
+                              />
+                            </div>
+                            <span
+                              className={`text-[10px] font-medium leading-none ${
+                                pt.isToday
+                                  ? 'text-sky-600 dark:text-sky-400 font-bold'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              {pt.label}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </>
               )}
             </div>
@@ -1016,6 +1162,59 @@ export const FlashcardsModal: React.FC<FlashcardsModalProps> = ({
                   </button>
                 </div>
               </form>
+
+              {/* Collapsible Bulk Import with Auto-Translate */}
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setBulkOpen((v) => !v)}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-100/80 dark:hover:bg-slate-900/60 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold">
+                    <ListPlus className="w-4 h-4 text-sky-500" />
+                    Nhập hàng loạt từ vựng (Dán danh sách mỗi dòng 1 từ → Tự dịch & tạo thẻ)
+                  </span>
+                  <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+                    {bulkOpen ? 'Thu gọn' : 'Mở rộng'}
+                  </span>
+                </button>
+
+                {bulkOpen && (
+                  <div className="px-4 pb-4 pt-1 space-y-2.5 border-t border-slate-200/70 dark:border-slate-800">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Mỗi dòng 1 từ (VD: <code className="font-mono">negotiate</code> hoặc{' '}
+                      <code className="font-mono">quyết toán</code>) hoặc cặp{' '}
+                      <code className="font-mono">English - Tiếng Việt</code>. Tối đa 40 dòng/lần vào bộ{' '}
+                      <strong>{newCardDeck}</strong>.
+                    </p>
+                    <textarea
+                      rows={4}
+                      value={bulkText}
+                      onChange={(e) => setBulkText(e.target.value)}
+                      placeholder={'milestone - cột mốc dự án\nscalable\nbáo cáo dòng tiền\nconsensus | sự đồng thuận'}
+                      className="w-full px-3 py-2 rounded-xl text-xs font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/40 resize-y"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        {bulkNotice || ''}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={bulkRunning || !bulkText.trim()}
+                        onClick={() => void handleBulkImport()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold disabled:opacity-45"
+                      >
+                        {bulkRunning ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        {bulkRunning ? 'Đang dịch & nhập...' : 'Dịch & Nhập hàng loạt'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Card List Search & Export */}
               <div className="flex flex-wrap items-center justify-between gap-2">

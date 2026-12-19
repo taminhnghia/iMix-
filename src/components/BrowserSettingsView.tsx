@@ -106,6 +106,8 @@ interface BrowserSettingsViewProps {
   onTriggerLock: () => void;
   onOpenPasswords: () => void;
   onOpenDownloads: () => void;
+  onExportFullBackup?: () => void;
+  onImportFullBackup?: (file: File) => Promise<void>;
 }
 
 const SECTIONS: Array<{
@@ -245,6 +247,8 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
   onTriggerLock,
   onOpenPasswords,
   onOpenDownloads,
+  onExportFullBackup,
+  onImportFullBackup,
 }) => {
   const accent = ACCENT_THEMES[settings.accentColor];
   const desktop = getDesktopBridge();
@@ -650,6 +654,55 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                     </div>
                   )}
                 </section>
+
+                {/* 1-File Full Backup & Restore (.imix-backup.json) */}
+                {(onExportFullBackup || onImportFullBackup) && (
+                  <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 className="font-display text-sm font-semibold flex items-center gap-2">
+                        <Cloud className="w-4 h-4 text-sky-500 shrink-0" />
+                        Sao lưu & Khôi phục toàn bộ iMix (.imix-backup.json)
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Đóng gói 1 file duy nhất gồm Dấu trang, Hồ sơ, Flashcards, Ghi chú, Kho Điền Form, Quy tắc định tuyến & Cài đặt — chuyển sang máy mới chỉ trong 1 chạm.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {onExportFullBackup && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onExportFullBackup();
+                            notify('Đã tải xuống file sao lưu toàn bộ iMix (.imix-backup.json)');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Xuất sao lưu
+                        </button>
+                      )}
+                      {onImportFullBackup && (
+                        <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors">
+                          <Upload className="w-3.5 h-3.5" />
+                          Khôi phục từ file
+                          <input
+                            type="file"
+                            accept=".json,.imix-backup.json"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              void onImportFullBackup(file).then(() =>
+                                notify('Đã khôi phục dữ liệu từ file sao lưu iMix!')
+                              );
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </section>
+                )}
 
                 {/* Profiles Directory + Quick Add */}
                 <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">

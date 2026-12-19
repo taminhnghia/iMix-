@@ -64,6 +64,39 @@ export interface VaultMeta {
   verifier: string | null;
 }
 
+export type WorkspaceRecordKind = 'flashcard' | 'note' | 'snippet' | 'rss' | 'autofill' | 'profile';
+
+export interface CloudWorkspaceRecord {
+  id: string;
+  kind: WorkspaceRecordKind;
+  title: string;
+  subtitle?: string;
+  body?: string;
+  meta?: Record<string, unknown>;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+function buildSettingsFirestorePayload(ownerId: string, s: BrowserSettings) {
+  return {
+    ownerId,
+    theme: s.theme,
+    accentColor: s.accentColor,
+    wallpaper: s.wallpaper,
+    tabLayout: s.tabLayout,
+    density: s.density,
+    adBlockLevel: s.adBlockLevel,
+    httpsOnly: Boolean(s.httpsOnly),
+    antiFingerprint: Boolean(s.antiFingerprint),
+    batterySaver: Boolean(s.batterySaver),
+    liteMode: Boolean(s.liteMode),
+    sleepAfterMinutes: Math.max(1, Math.min(120, Math.round(s.sleepAfterMinutes || 15))),
+    showBookmarkBar: Boolean(s.showBookmarkBar),
+    readerFontSize: Math.max(12, Math.min(28, Math.round(s.readerFontSize || 17))),
+    updatedAt: serverTimestamp(),
+  };
+}
+
 export function useCloudSync() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -101,6 +134,7 @@ export function useCloudSync() {
     readLocal<VaultMeta>(LOCAL_KEYS.vaultMeta, { salt: null, verifier: null })
   );
   const [devices, setDevices] = useState<SyncedDeviceItem[]>([]);
+  const [workspaceRecords, setWorkspaceRecords] = useState<CloudWorkspaceRecord[]>([]);
   const [totalAdsBlocked, setTotalAdsBlocked] = useState<number>(() =>
     readLocal<number>(LOCAL_KEYS.stats, 0)
   );
@@ -211,11 +245,7 @@ export function useCloudSync() {
       try {
         const setSnap = await getDoc(settingsRef);
         if (!setSnap.exists()) {
-          await setDoc(settingsRef, {
-            ownerId: currentUser.uid,
-            ...settings,
-            updatedAt: serverTimestamp(),
-          });
+          await setDoc(settingsRef, buildSettingsFirestorePayload(currentUser.uid, settings));
         }
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, settingsPath);
@@ -285,6 +315,7 @@ export function useCloudSync() {
               antiFingerprint:
                 typeof d.antiFingerprint === 'boolean' ? d.antiFingerprint : prev.antiFingerprint,
               batterySaver: typeof d.batterySaver === 'boolean' ? d.batterySaver : prev.batterySaver,
+              liteMode: typeof d.liteMode === 'boolean' ? d.liteMode : prev.liteMode,
               sleepAfterMinutes:
                 typeof d.sleepAfterMinutes === 'number'
                   ? d.sleepAfterMinutes
@@ -323,7 +354,7 @@ export function useCloudSync() {
     const bmQuery = query(
       collection(db, 'users', uid, 'bookmarks'),
       where('ownerId', '==', uid),
-      limit(60)
+      limit(80)
     );
     unsubs.push(
       onSnapshot(
@@ -338,13 +369,52 @@ export function useCloudSync() {
                 url: String(d.url || ''),
                 folder: String(d.folder || 'Chung'),
                 isPinned: Boolean(d.isPinned),
+                sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : undefined,
+                profileId: typeof d.profileId === 'string' ? d.profileId : undefined,
                 createdAtMs: toMillis(d.createdAt),
               };
             })
-            .sort((a, b) => b.createdAtMs - a.createdAtMs);
+            .sort((a, b) => {
+              const ao = typeof a.sortOrder === 'number' ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+              const bo = typeof b.sortOrder === 'number' ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+              if (ao !== bo) return ao - bo;
+              return b.createdAtMs - a.createdAtMs;
+            });
           setBookmarks(items.length > 0 ? items : DEFAULT_BOOKMARKS);
         },
         (err) => handleFirestoreError(err, OperationType.LIST, bmPath)
+      )
+    );
+
+    // 3b. Workspace Records listener (Flashcards, Notes, Snippets, RSS, Autofill, Profiles)
+    const wrPath = `users/${uid}/workspace_records`;
+    const wrQuery = query(
+      collection(db, 'users', uid, 'workspace_records'),
+      where('ownerId', '==', uid),
+      limit(150)
+    );
+    unsubs.push(
+      onSnapshot(
+        wrQuery,
+        (snap) => {
+          const rows: CloudWorkspaceRecord[] = snap.docs
+            .map((docSnap) => {
+              const d = docSnap.data();
+              return {
+                id: docSnap.id,
+                kind: (d.kind as WorkspaceRecordKind) || 'note',
+                title: String(d.title || ''),
+                subtitle: typeof d.subtitle === 'string' ? d.subtitle : undefined,
+                body: typeof d.body === 'string' ? d.body : undefined,
+                meta: d.meta && typeof d.meta === 'object' ? (d.meta as Record<string, unknown>) : undefined,
+                createdAtMs: toMillis(d.createdAt),
+                updatedAtMs: toMillis(d.updatedAt),
+              };
+            })
+            .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+          setWorkspaceRecords(rows);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, wrPath)
       )
     );
 
@@ -496,10 +566,10 @@ export function useCloudSync() {
           settingsWriteTimerRef.current = window.setTimeout(async () => {
             const path = `users/${user.uid}/settings/preferences`;
             try {
-              await updateDoc(doc(db, 'users', user.uid, 'settings', 'preferences'), {
-                ...next,
-                updatedAt: serverTimestamp(),
-              });
+              const payload = buildSettingsFirestorePayload(user.uid, next);
+              const { ownerId: _ignored, ...updateFields } = payload;
+              void _ignored;
+              await updateDoc(doc(db, 'users', user.uid, 'settings', 'preferences'), updateFields);
               setSyncStatus('synced');
             } catch (err) {
               setSyncStatus('error');
@@ -514,17 +584,33 @@ export function useCloudSync() {
   );
 
   const addBookmark = useCallback(
-    async (input: { title: string; url: string; folder?: string; isPinned?: boolean }) => {
+    async (input: {
+      title: string;
+      url: string;
+      folder?: string;
+      isPinned?: boolean;
+      profileId?: string;
+    }) => {
       const id = createSafeId('bm');
       const title = input.title.trim().slice(0, BLUEPRINT_LIMITS.BOOKMARK_TITLE_MAX) || 'Trang web';
       const url = input.url.trim().slice(0, BLUEPRINT_LIMITS.BOOKMARK_URL_MAX);
       const folder = (input.folder || 'Chung').trim().slice(0, BLUEPRINT_LIMITS.BOOKMARK_FOLDER_MAX);
       const isPinned = input.isPinned ?? true;
+      const profileId = input.profileId?.trim().slice(0, 64);
 
       if (!user?.uid || !accountReady) {
         setBookmarks((prev) => [
-          { id, title, url, folder, isPinned, createdAtMs: Date.now() },
-          ...prev.filter((b) => b.url !== url),
+          {
+            id,
+            title,
+            url,
+            folder,
+            isPinned,
+            sortOrder: 0,
+            ...(profileId ? { profileId } : {}),
+            createdAtMs: Date.now(),
+          },
+          ...prev.filter((b) => b.url !== url).map((b, idx) => ({ ...b, sortOrder: idx + 1 })),
         ]);
         return;
       }
@@ -537,11 +623,86 @@ export function useCloudSync() {
           url,
           folder,
           isPinned,
+          sortOrder: 0,
+          ...(profileId ? { profileId } : {}),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, path);
+      }
+    },
+    [user?.uid, accountReady]
+  );
+
+  const updateBookmark = useCallback(
+    async (
+      id: string,
+      patch: { title?: string; url?: string; folder?: string; isPinned?: boolean }
+    ) => {
+      const cleanPatch: Record<string, unknown> = {};
+      if (typeof patch.title === 'string' && patch.title.trim()) {
+        cleanPatch.title = patch.title.trim().slice(0, BLUEPRINT_LIMITS.BOOKMARK_TITLE_MAX);
+      }
+      if (typeof patch.url === 'string' && patch.url.trim().length >= 4) {
+        cleanPatch.url = patch.url.trim().slice(0, BLUEPRINT_LIMITS.BOOKMARK_URL_MAX);
+      }
+      if (typeof patch.folder === 'string' && patch.folder.trim()) {
+        cleanPatch.folder = patch.folder.trim().slice(0, BLUEPRINT_LIMITS.BOOKMARK_FOLDER_MAX);
+      }
+      if (typeof patch.isPinned === 'boolean') {
+        cleanPatch.isPinned = patch.isPinned;
+      }
+      if (Object.keys(cleanPatch).length === 0) return;
+
+      setBookmarks((prev) =>
+        prev.map((b) => (b.id === id ? { ...b, ...(cleanPatch as Partial<BookmarkItem>) } : b))
+      );
+
+      if (!user?.uid || !accountReady || !BLUEPRINT_LIMITS.ID_PATTERN.test(id)) return;
+      const path = `users/${user.uid}/bookmarks/${id}`;
+      try {
+        await updateDoc(doc(db, 'users', user.uid, 'bookmarks', id), {
+          ...cleanPatch,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+    },
+    [user?.uid, accountReady]
+  );
+
+  const reorderBookmarks = useCallback(
+    async (sourceId: string, targetId: string) => {
+      if (!sourceId || !targetId || sourceId === targetId) return;
+      let reordered: BookmarkItem[] = [];
+      setBookmarks((prev) => {
+        const fromIdx = prev.findIndex((b) => b.id === sourceId);
+        const toIdx = prev.findIndex((b) => b.id === targetId);
+        if (fromIdx === -1 || toIdx === -1) return prev;
+        const copy = [...prev];
+        const [moved] = copy.splice(fromIdx, 1);
+        copy.splice(toIdx, 0, moved);
+        reordered = copy.map((item, idx) => ({ ...item, sortOrder: idx }));
+        return reordered;
+      });
+
+      if (!user?.uid || !accountReady || reordered.length === 0) return;
+      const path = `users/${user.uid}/bookmarks`;
+      try {
+        const batch = writeBatch(db);
+        reordered.slice(0, 60).forEach((item, idx) => {
+          if (BLUEPRINT_LIMITS.ID_PATTERN.test(item.id)) {
+            batch.update(doc(db, 'users', user.uid, 'bookmarks', item.id), {
+              sortOrder: idx,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
       }
     },
     [user?.uid, accountReady]
@@ -557,6 +718,68 @@ export function useCloudSync() {
       const path = `users/${user.uid}/bookmarks/${id}`;
       try {
         await deleteDoc(doc(db, 'users', user.uid, 'bookmarks', id));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, path);
+      }
+    },
+    [user?.uid, accountReady]
+  );
+
+  const syncWorkspaceRecord = useCallback(
+    async (input: {
+      id: string;
+      kind: WorkspaceRecordKind;
+      title: string;
+      subtitle?: string;
+      body?: string;
+      meta?: Record<string, unknown>;
+    }) => {
+      if (!user?.uid || !accountReady) return;
+      const safeId = input.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+      if (!BLUEPRINT_LIMITS.ID_PATTERN.test(safeId)) return;
+      const path = `users/${user.uid}/workspace_records/${safeId}`;
+      const docRef = doc(db, 'users', user.uid, 'workspace_records', safeId);
+      const title = input.title.trim().slice(0, 200) || 'Mục đồng bộ';
+      const subtitle = input.subtitle ? input.subtitle.trim().slice(0, 300) : '';
+      const body = input.body ? input.body.slice(0, 8000) : '';
+      try {
+        const existingSnap = await getDoc(docRef);
+        if (existingSnap.exists()) {
+          await updateDoc(docRef, {
+            kind: input.kind,
+            title,
+            ...(subtitle ? { subtitle } : {}),
+            ...(body ? { body } : {}),
+            ...(input.meta ? { meta: input.meta } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(docRef, {
+            ownerId: user.uid,
+            kind: input.kind,
+            title,
+            ...(subtitle ? { subtitle } : {}),
+            ...(body ? { body } : {}),
+            ...(input.meta ? { meta: input.meta } : {}),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    },
+    [user?.uid, accountReady]
+  );
+
+  const deleteWorkspaceRecord = useCallback(
+    async (id: string) => {
+      if (!user?.uid || !accountReady) return;
+      const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+      if (!BLUEPRINT_LIMITS.ID_PATTERN.test(safeId)) return;
+      const path = `users/${user.uid}/workspace_records/${safeId}`;
+      try {
+        await deleteDoc(doc(db, 'users', user.uid, 'workspace_records', safeId));
       } catch (err) {
         handleFirestoreError(err, OperationType.DELETE, path);
       }
@@ -801,13 +1024,18 @@ export function useCloudSync() {
     passwords,
     vaultMeta,
     devices,
+    workspaceRecords,
     totalAdsBlocked,
     signInWithGoogle,
     switchGoogleAccount,
     signOutAccount,
     updateSettings,
     addBookmark,
+    updateBookmark,
+    reorderBookmarks,
     removeBookmark,
+    syncWorkspaceRecord,
+    deleteWorkspaceRecord,
     recordHistory,
     clearHistory,
     saveVaultMasterMeta,

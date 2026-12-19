@@ -29,6 +29,14 @@ export interface FlashcardStreak {
   reviewedToday: number;
   dailyGoal: number;
   lastStudyDate: string | null; // YYYY-MM-DD local date
+  dailyHistory?: Record<string, number>; // YYYY-MM-DD -> cards reviewed
+}
+
+export interface FlashcardDayPoint {
+  date: string;
+  label: string;
+  count: number;
+  isToday: boolean;
 }
 
 const FLASHCARDS_STORAGE_KEY = 'imix_english_flashcards_v1';
@@ -41,22 +49,69 @@ function getLocalDateStamp(date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+function pruneDailyHistory(history: Record<string, number> | undefined): Record<string, number> {
+  if (!history || typeof history !== 'object') return {};
+  const cutoff = getLocalDateStamp(new Date(Date.now() - 14 * 86_400_000));
+  const next: Record<string, number> = {};
+  for (const [k, v] of Object.entries(history)) {
+    if (k >= cutoff && Number.isFinite(Number(v)) && Number(v) >= 0) {
+      next[k] = Math.round(Number(v));
+    }
+  }
+  return next;
+}
+
+export function getLast7DaysStudyChart(streak?: FlashcardStreak): FlashcardDayPoint[] {
+  const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+  const history = streak?.dailyHistory || {};
+  const todayStamp = getLocalDateStamp();
+  const points: FlashcardDayPoint[] = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    const dt = new Date(Date.now() - i * 86_400_000);
+    const stamp = getLocalDateStamp(dt);
+    const isToday = stamp === todayStamp;
+    const rawCount =
+      typeof history[stamp] === 'number'
+        ? history[stamp]
+        : isToday
+        ? streak?.reviewedToday || 0
+        : 0;
+    points.push({
+      date: stamp,
+      label: isToday ? 'Nay' : dayNames[dt.getDay()],
+      count: Math.max(0, rawCount),
+      isToday,
+    });
+  }
+  return points;
+}
+
 export function loadFlashcardStreak(): FlashcardStreak {
   const today = getLocalDateStamp();
   const yesterday = getLocalDateStamp(new Date(Date.now() - 86_400_000));
   try {
     const raw = localStorage.getItem(FLASHCARD_STREAK_KEY);
     if (!raw) {
-      return { streakDays: 0, reviewedToday: 0, dailyGoal: 5, lastStudyDate: null };
+      return {
+        streakDays: 0,
+        reviewedToday: 0,
+        dailyGoal: 5,
+        lastStudyDate: null,
+        dailyHistory: {},
+      };
     }
     const parsed = JSON.parse(raw) as Partial<FlashcardStreak>;
     const last = typeof parsed.lastStudyDate === 'string' ? parsed.lastStudyDate : null;
+    const history = pruneDailyHistory(parsed.dailyHistory);
     if (last === today) {
+      const reviewed = Math.max(0, Number(parsed.reviewedToday) || 0);
+      if (reviewed > 0 && !history[today]) history[today] = reviewed;
       return {
         streakDays: Math.max(1, Number(parsed.streakDays) || 1),
-        reviewedToday: Math.max(0, Number(parsed.reviewedToday) || 0),
+        reviewedToday: reviewed,
         dailyGoal: Math.max(3, Number(parsed.dailyGoal) || 5),
         lastStudyDate: today,
+        dailyHistory: history,
       };
     }
     if (last === yesterday) {
@@ -65,6 +120,7 @@ export function loadFlashcardStreak(): FlashcardStreak {
         reviewedToday: 0,
         dailyGoal: Math.max(3, Number(parsed.dailyGoal) || 5),
         lastStudyDate: yesterday,
+        dailyHistory: history,
       };
     }
     return {
@@ -72,9 +128,10 @@ export function loadFlashcardStreak(): FlashcardStreak {
       reviewedToday: 0,
       dailyGoal: Math.max(3, Number(parsed.dailyGoal) || 5),
       lastStudyDate: last,
+      dailyHistory: history,
     };
   } catch {
-    return { streakDays: 0, reviewedToday: 0, dailyGoal: 5, lastStudyDate: null };
+    return { streakDays: 0, reviewedToday: 0, dailyGoal: 5, lastStudyDate: null, dailyHistory: {} };
   }
 }
 
@@ -95,11 +152,17 @@ export function recordFlashcardStudy(prev: FlashcardStreak): FlashcardStreak {
     nextReviewed = 1;
   }
 
+  const nextHistory = pruneDailyHistory({
+    ...(prev.dailyHistory || {}),
+    [today]: nextReviewed,
+  });
+
   const next: FlashcardStreak = {
     streakDays: nextStreak,
     reviewedToday: nextReviewed,
     dailyGoal: prev.dailyGoal || 5,
     lastStudyDate: today,
+    dailyHistory: nextHistory,
   };
   try {
     localStorage.setItem(FLASHCARD_STREAK_KEY, JSON.stringify(next));

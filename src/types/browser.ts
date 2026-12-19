@@ -261,6 +261,8 @@ export interface BookmarkItem {
   url: string;
   folder: string;
   isPinned: boolean;
+  sortOrder?: number;
+  profileId?: string;
   createdAtMs: number;
 }
 

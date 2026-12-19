@@ -77,13 +77,14 @@ service cloud.firestore {
         data.ownerId.size() <= 128 &&
         data.theme is string && data.theme.size() <= 16 && data.theme in ['light', 'dark', 'system'] &&
         data.accentColor is string && data.accentColor.size() <= 16 && data.accentColor in ['blue', 'emerald', 'slate', 'amber', 'rose'] &&
-        data.wallpaper is string && data.wallpaper.size() <= 24 && data.wallpaper in ['minimal', 'alpine', 'zen', 'nordic'] &&
+        data.wallpaper is string && data.wallpaper.size() <= 24 && data.wallpaper in ['minimal', 'alpine', 'zen', 'nordic', 'custom'] &&
         data.tabLayout is string && data.tabLayout.size() <= 16 && data.tabLayout in ['horizontal', 'vertical'] &&
         data.density is string && data.density.size() <= 16 && data.density in ['comfortable', 'compact'] &&
         data.adBlockLevel is string && data.adBlockLevel.size() <= 16 && data.adBlockLevel in ['off', 'standard', 'strict'] &&
         data.httpsOnly is bool &&
         data.antiFingerprint is bool &&
         data.batterySaver is bool &&
+        (!('liteMode' in data) || data.liteMode is bool) &&
         data.sleepAfterMinutes is number && data.sleepAfterMinutes >= 1 && data.sleepAfterMinutes <= 120 &&
         data.showBookmarkBar is bool &&
         data.readerFontSize is number && data.readerFontSize >= 12 && data.readerFontSize <= 28 &&
@@ -99,6 +100,8 @@ service cloud.firestore {
         data.url is string && data.url.size() >= 4 && data.url.size() <= 2048 &&
         data.folder is string && data.folder.size() >= 1 && data.folder.size() <= 60 &&
         data.isPinned is bool &&
+        (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
+        (!('profileId' in data) || (data.profileId is string && data.profileId.size() >= 1 && data.profileId.size() <= 64)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -145,6 +148,20 @@ service cloud.firestore {
         data.lastActiveTabUrl is string && data.lastActiveTabUrl.size() <= 2048 &&
         data.createdAt is timestamp &&
         data.lastSyncAt is timestamp;
+    }
+
+    function isValidWorkspaceRecord(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.kind is string && data.kind.size() <= 24 && data.kind in ['flashcard', 'note', 'snippet', 'rss', 'autofill', 'profile'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
+        (!('body' in data) || (data.body is string && data.body.size() <= 8000)) &&
+        (!('meta' in data) || (data.meta is map && data.meta.size() <= 24)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     // 1. Root User Account Document
@@ -200,7 +217,7 @@ service cloud.firestore {
           isValidId(userId) &&
           settingId == 'preferences' &&
           incoming().keys().hasAll(['ownerId', 'theme', 'accentColor', 'wallpaper', 'tabLayout', 'density', 'adBlockLevel', 'httpsOnly', 'antiFingerprint', 'batterySaver', 'sleepAfterMinutes', 'showBookmarkBar', 'readerFontSize', 'updatedAt']) &&
-          incoming().keys().hasOnly(['ownerId', 'theme', 'accentColor', 'wallpaper', 'tabLayout', 'density', 'adBlockLevel', 'httpsOnly', 'antiFingerprint', 'batterySaver', 'sleepAfterMinutes', 'showBookmarkBar', 'readerFontSize', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'theme', 'accentColor', 'wallpaper', 'tabLayout', 'density', 'adBlockLevel', 'httpsOnly', 'antiFingerprint', 'batterySaver', 'liteMode', 'sleepAfterMinutes', 'showBookmarkBar', 'readerFontSize', 'updatedAt']) &&
           isValidBrowserSettings(incoming(), userId) &&
           incoming().updatedAt == request.time &&
           hasParentUserAccount(userId);
@@ -210,7 +227,7 @@ service cloud.firestore {
           isValidBrowserSettings(incoming(), userId) &&
           incoming().ownerId == existing().ownerId &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'accentColor', 'wallpaper', 'tabLayout', 'density', 'adBlockLevel', 'httpsOnly', 'antiFingerprint', 'batterySaver', 'sleepAfterMinutes', 'showBookmarkBar', 'readerFontSize', 'updatedAt']) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'accentColor', 'wallpaper', 'tabLayout', 'density', 'adBlockLevel', 'httpsOnly', 'antiFingerprint', 'batterySaver', 'liteMode', 'sleepAfterMinutes', 'showBookmarkBar', 'readerFontSize', 'updatedAt']) &&
           hasParentUserAccount(userId);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(settingId) && hasParentUserAccount(userId);
       }
@@ -223,7 +240,7 @@ service cloud.firestore {
           isValidId(userId) &&
           isValidId(bookmarkId) &&
           incoming().keys().hasAll(['ownerId', 'title', 'url', 'folder', 'isPinned', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['ownerId', 'title', 'url', 'folder', 'isPinned', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'title', 'url', 'folder', 'isPinned', 'sortOrder', 'profileId', 'createdAt', 'updatedAt']) &&
           isValidBookmark(incoming(), userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
@@ -235,7 +252,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'folder', 'isPinned', 'updatedAt']) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'folder', 'isPinned', 'sortOrder', 'profileId', 'updatedAt']) &&
           hasParentUserAccount(userId);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookmarkId) && hasParentUserAccount(userId);
       }
@@ -304,6 +321,31 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'platform', 'openTabCount', 'lastActiveTabTitle', 'lastActiveTabUrl', 'lastSyncAt']) &&
           hasParentUserAccount(userId);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(deviceId) && hasParentUserAccount(userId);
+      }
+
+      // 8. Synced Workspace Productivity Records (Flashcards, Notes, Snippets, RSS, Autofill, Profiles)
+      match /workspace_records/{recordId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(recordId) && hasParentUserAccount(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid && hasParentUserAccount(userId);
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(recordId) &&
+          incoming().keys().hasAll(['ownerId', 'kind', 'title', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'kind', 'title', 'subtitle', 'body', 'meta', 'createdAt', 'updatedAt']) &&
+          isValidWorkspaceRecord(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasParentUserAccount(userId);
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(recordId) &&
+          isValidWorkspaceRecord(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'title', 'subtitle', 'body', 'meta', 'updatedAt']) &&
+          hasParentUserAccount(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(recordId) && hasParentUserAccount(userId);
       }
     }
   }

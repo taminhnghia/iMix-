@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { ArrowLeft, ArrowRight, Plus, Sparkles } from 'lucide-react';
 
 interface MobileBottomBarProps {
@@ -11,6 +11,8 @@ interface MobileBottomBarProps {
   onNewTab: () => void;
   onOpenTabSwitcher: () => void;
   onOpenToolsMenu: () => void;
+  onPrevTab?: () => void;
+  onNextTab?: () => void;
 }
 
 export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
@@ -23,11 +25,40 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
   onNewTab,
   onOpenTabSwitcher,
   onOpenToolsMenu,
+  onPrevTab,
+  onNextTab,
 }) => {
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    const t = e.touches[0];
+    if (!t) return;
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || tabCount <= 1) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) {
+        onNextTab?.();
+      } else {
+        onPrevTab?.();
+      }
+    }
+  };
+
   return (
     <nav
       aria-label="Điều hướng trình duyệt di động"
-      className={`md:hidden shrink-0 z-30 border-t backdrop-blur-xl px-2 pt-1.5 pb-safe ${
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className={`md:hidden shrink-0 z-30 border-t backdrop-blur-xl px-2 pt-1.5 pb-safe touch-pan-y ${
         isIncognito
           ? 'bg-[#171326]/95 border-violet-500/20 text-slate-100'
           : 'bg-white/92 dark:bg-slate-900/92 border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100'

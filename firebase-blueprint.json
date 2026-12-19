@@ -90,7 +90,7 @@
         },
         "wallpaper": {
           "type": "string",
-          "enum": ["minimal", "alpine", "zen", "nordic"]
+          "enum": ["minimal", "alpine", "zen", "nordic", "custom"]
         },
         "tabLayout": {
           "type": "string",
@@ -111,6 +111,9 @@
           "type": "boolean"
         },
         "batterySaver": {
+          "type": "boolean"
+        },
+        "liteMode": {
           "type": "boolean"
         },
         "sleepAfterMinutes": {
@@ -172,6 +175,14 @@
         },
         "isPinned": {
           "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
         },
         "createdAt": {
           "type": "string",
@@ -343,6 +354,48 @@
         "createdAt",
         "lastSyncAt"
       ]
+    },
+    "WorkspaceRecord": {
+      "title": "WorkspaceRecord",
+      "description": "Synced personal productivity item (flashcard, note, snippet, rss feed, autofill profile, or browser profile).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["flashcard", "note", "snippet", "rss", "autofill", "profile"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "meta": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "kind", "title", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -373,6 +426,10 @@
     "/users/{userId}/devices/{deviceId}": {
       "schema": { "$ref": "#/entities/SyncedDevice" },
       "description": "Active synced device sessions for cross-device tab handoff."
+    },
+    "/users/{userId}/workspace_records/{recordId}": {
+      "schema": { "$ref": "#/entities/WorkspaceRecord" },
+      "description": "Synced flashcards, quick notes, text snippets, RSS feeds, autofill profiles, and browser profiles."
     }
   }
 }
