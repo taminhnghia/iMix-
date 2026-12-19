@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
   EyeOff,
+  FolderKanban,
+  Layers,
   Moon,
+  PanelLeft,
   RotateCcw,
   Search,
   Trash2,
@@ -21,6 +24,12 @@ interface TabSearchPopoverProps {
   tabs: BrowserTab[];
   activeTabId: string;
   closedTabs: ClosedTabRecord[];
+  tabLayout?: 'horizontal' | 'vertical';
+  canAutoGroup?: boolean;
+  duplicateTabCount?: number;
+  onToggleTabLayout?: () => void;
+  onAutoGroupTabs?: () => void;
+  onCleanDuplicateTabs?: () => void;
   onClose: () => void;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
@@ -34,6 +43,12 @@ export const TabSearchPopover: React.FC<TabSearchPopoverProps> = ({
   tabs,
   activeTabId,
   closedTabs,
+  tabLayout = 'horizontal',
+  canAutoGroup = false,
+  duplicateTabCount = 0,
+  onToggleTabLayout,
+  onAutoGroupTabs,
+  onCleanDuplicateTabs,
   onClose,
   onSelectTab,
   onCloseTab,
@@ -153,6 +168,51 @@ export const TabSearchPopover: React.FC<TabSearchPopoverProps> = ({
               </button>
             ))}
           </div>
+
+          {/* Compact Quick Tab Actions (Moved off the horizontal tab strip to keep tabs spacious) */}
+          {(onToggleTabLayout || (canAutoGroup && onAutoGroupTabs) || (duplicateTabCount > 0 && onCleanDuplicateTabs)) && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+              {onToggleTabLayout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleTabLayout();
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <PanelLeft className="w-3 h-3 text-sky-500" />
+                  <span>{tabLayout === 'vertical' ? 'Tab ngang' : 'Tab dọc'}</span>
+                </button>
+              )}
+              {canAutoGroup && onAutoGroupTabs && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAutoGroupTabs();
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <FolderKanban className="w-3 h-3 text-blue-500" />
+                  <span>Gom theo web</span>
+                </button>
+              )}
+              {duplicateTabCount > 0 && onCleanDuplicateTabs && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCleanDuplicateTabs();
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-[11px] font-semibold text-sky-700 dark:text-sky-300 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Layers className="w-3 h-3" />
+                  <span>Dọn {duplicateTabCount} trùng</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Quick Close-All-By-Domain Strip */}
           {domainClusters.length > 0 && (

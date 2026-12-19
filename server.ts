@@ -989,7 +989,11 @@ function processAndSanitizePage(
       while (el && el.tagName !== 'A') { el = el.parentElement; }
       if (el && el.href && (el.href.indexOf('http://') === 0 || el.href.indexOf('https://') === 0)) {
         e.preventDefault();
-        window.parent.postMessage({ type: 'KAIRO_NAV', url: el.href }, '*');
+        if (e.shiftKey || e.altKey) {
+          window.parent.postMessage({ type: 'KAIRO_PEEK', url: el.href }, '*');
+        } else {
+          window.parent.postMessage({ type: 'KAIRO_NAV', url: el.href }, '*');
+        }
       }
     }, true);
     document.addEventListener('submit', function(e) { e.preventDefault(); }, true);

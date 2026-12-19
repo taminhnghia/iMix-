@@ -116,6 +116,7 @@ interface WebViewportProps {
   onUndoZapper?: () => void;
   onClearZapper?: () => void;
   onExitZapper?: () => void;
+  pomodoroFocusActive?: boolean;
   onSyncDesktopTab?: (
     tabId: string,
     patch: {
@@ -301,6 +302,7 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   onUndoZapper,
   onClearZapper,
   onExitZapper,
+  pomodoroFocusActive = false,
   onSyncDesktopTab,
 }) => {
   const accent = ACCENT_THEMES[settings.accentColor];
@@ -449,6 +451,16 @@ export const WebViewport: React.FC<WebViewportProps> = ({
           active: typeof data.active === 'number' ? data.active : 0,
           total: typeof data.total === 'number' ? data.total : 0,
         });
+      } else if (data.type === 'KAIRO_PEEK') {
+        if (typeof data.url !== 'string') return;
+        try {
+          const parsed = new URL(data.url);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            onLittlePreview?.(parsed.toString());
+          }
+        } catch {
+          // ignore invalid URLs
+        }
       } else if (data.type === 'KAIRO_ZAPPED') {
         if (typeof data.selector === 'string' && data.selector.trim()) {
           onZappedSelector?.(data.selector.trim());
@@ -612,6 +624,8 @@ export const WebViewport: React.FC<WebViewportProps> = ({
         recentResumeItem={recentResumeItem}
         profileAvatarUrl={profileAvatarUrl}
         profileInitials={profileInitials}
+        onLittlePreview={onLittlePreview}
+        pomodoroFocusActive={pomodoroFocusActive}
       />
     );
   }

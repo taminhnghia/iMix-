@@ -76,6 +76,8 @@ interface NewTabPageProps {
   recentResumeItem?: { title: string; url: string } | null;
   profileAvatarUrl?: string | null;
   profileInitials?: string;
+  onLittlePreview?: (url: string) => void;
+  pomodoroFocusActive?: boolean;
 }
 
 type SearchTarget = 'kairo' | 'wiki' | 'github';
@@ -175,6 +177,8 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   recentResumeItem,
   profileAvatarUrl,
   profileInitials = 'IM',
+  onLittlePreview,
+  pomodoroFocusActive = false,
 }) => {
   const [query, setQuery] = useState('');
   const [searchTarget, setSearchTarget] = useState<SearchTarget>('kairo');
@@ -1182,7 +1186,15 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                               : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
                           }`}
                           onMouseEnter={() => onPrefetch?.(bm.url)}
-                          onClick={() => onNavigate(bm.url)}
+                          onClick={(e) => {
+                            if ((e.shiftKey || e.altKey) && onLittlePreview) {
+                              e.preventDefault();
+                              onLittlePreview(bm.url);
+                            } else {
+                              onNavigate(bm.url);
+                            }
+                          }}
+                          title={`${bm.title} (Shift+Bấm để xem trước nhanh)`}
                         >
                           <button
                             type="button"
@@ -1450,6 +1462,18 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         Chế độ Siêu nhẹ đang tạm ẩn bảng tin · Bấm để tải tin nhanh
                       </button>
                     </div>
+                  ) : pomodoroFocusActive ? (
+                    <div className="pt-2 flex justify-center">
+                      <div
+                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border ${
+                          hasWallpaper
+                            ? 'bg-slate-950/55 border-white/15 text-slate-200 backdrop-blur-md'
+                            : 'bg-rose-500/8 border-rose-500/20 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        <span>Đang trong phiên tập trung Pomodoro — bảng tin được tạm ẩn</span>
+                      </div>
+                    </div>
                   ) : (
                     <div className="space-y-3 pt-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1525,13 +1549,20 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                               key={item.id}
                               type="button"
                               onMouseEnter={() => onPrefetch?.(item.url)}
-                              onClick={() => onNavigate(item.url, true)}
+                              onClick={(e) => {
+                                if ((e.shiftKey || e.altKey) && onLittlePreview) {
+                                  e.preventDefault();
+                                  onLittlePreview(item.url);
+                                } else {
+                                  onNavigate(item.url, true);
+                                }
+                              }}
                               className={`group flex items-start gap-3 p-3 rounded-2xl text-left transition-all hover:-translate-y-0.5 ${
                                 hasWallpaper
                                   ? 'bg-slate-950/55 hover:bg-slate-950/75 text-white backdrop-blur-md border border-white/15'
                                   : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
                               }`}
-                              title="Bấm để mở ngay ở chế độ Đọc nhanh không quảng cáo"
+                              title="Bấm để đọc nhanh · Giữ Shift+Bấm để xem trước nổi"
                             >
                               {item.image && (
                                 <img

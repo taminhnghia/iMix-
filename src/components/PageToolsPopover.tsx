@@ -11,6 +11,7 @@ import {
   Clapperboard,
   Copy,
   EyeOff,
+  FileArchive,
   FileCheck2,
   FileSpreadsheet,
   FileText,
@@ -37,6 +38,7 @@ import {
   PanelLeft,
   Sparkles,
   Sun,
+  Timer,
   Trash2,
   Users,
   WifiOff,
@@ -128,6 +130,9 @@ interface PageToolsPopoverProps {
   onOpenSendTab?: () => void;
   onToggleVerticalTabs?: () => void;
   verticalTabs?: boolean;
+  onOpenPomodoro?: () => void;
+  pomodoroRunning?: boolean;
+  onOpenBackup?: () => void;
 }
 
 const INTERVAL_OPTIONS: Array<{ sec: number; label: string }> = [
@@ -229,6 +234,9 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
   onOpenSendTab,
   onToggleVerticalTabs,
   verticalTabs = false,
+  onOpenPomodoro,
+  pomodoroRunning = false,
+  onOpenBackup,
 }) => {
   const [burning, setBurning] = useState(false);
   const [copiedClean, setCopiedClean] = useState(false);
@@ -237,6 +245,24 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [toolSearch, setToolSearch] = useState('');
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinnedToolIds());
+  const [activeCategory, setActiveCategory] = useState<'reading' | 'clean' | 'work'>(() => {
+    try {
+      const saved = localStorage.getItem('imix_pagetools_cat_v1');
+      if (saved === 'reading' || saved === 'clean' || saved === 'work') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'reading';
+  });
+
+  const handleSelectCategory = (cat: 'reading' | 'clean' | 'work') => {
+    setActiveCategory(cat);
+    try {
+      localStorage.setItem('imix_pagetools_cat_v1', cat);
+    } catch {
+      // ignore
+    }
+  };
 
   const isWeb = /^https?:\/\//i.test(pageUrl);
   const cleaned = isWeb ? cleanTrackingUrl(pageUrl) : { cleanUrl: pageUrl, removedCount: 0 };
@@ -583,6 +609,32 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
         },
       });
     }
+    if (onOpenPomodoro) {
+      list.push({
+        id: 'pomodoro',
+        label: pomodoroRunning ? 'Pomodoro · Đang chạy' : 'Hẹn giờ Pomodoro',
+        subtitle: 'Tập trung 25/5 phút',
+        keywords: 'pomodoro hen gio tap trung dong ho timer focus',
+        icon: <Timer className="w-4 h-4 text-rose-500 shrink-0" />,
+        onRun: () => {
+          onClose();
+          onOpenPomodoro();
+        },
+      });
+    }
+    if (onOpenBackup) {
+      list.push({
+        id: 'backup',
+        label: 'Sao lưu / Khôi phục',
+        subtitle: 'Tệp .imix-backup.json',
+        keywords: 'sao luu khoi phuc backup restore export import json',
+        icon: <FileArchive className="w-4 h-4 text-sky-500 shrink-0" />,
+        onRun: () => {
+          onClose();
+          onOpenBackup();
+        },
+      });
+    }
     list.push({
       id: 'boss-key',
       label: 'Phím ẩn nhanh',
@@ -632,6 +684,9 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
     onOpenSendTab,
     onToggleVerticalTabs,
     verticalTabs,
+    onOpenPomodoro,
+    pomodoroRunning,
+    onOpenBackup,
   ]);
 
   if (!open) return null;
@@ -790,711 +845,790 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
                   </div>
                 </div>
               )}
-          {/* 1. Priority Performance Row: Lite Mode & Instant RAM Sleep */}
-          {onToggleLiteMode && (
-            <div
-              className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 transition-colors ${
-                liteMode
-                  ? 'bg-emerald-500/10 border-emerald-500/30'
-                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={onToggleLiteMode}
-                className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
-              >
-                <span
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    liteMode
-                      ? 'bg-emerald-500 text-white'
-                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-amber-500'
-                  }`}
-                >
-                  <Zap className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold truncate">
-                    Chế độ Siêu nhẹ {liteMode ? '· Đang bật' : ''}
-                  </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    Ngủ đông tab nền, tắt hiệu ứng nặng
-                  </p>
-                </div>
-              </button>
-
-              {onSleepBackgroundTabs && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSleepBackgroundTabs();
-                    onClose();
-                  }}
-                  title="Ngủ đông toàn bộ tab nền để giải phóng RAM ngay"
-                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[10px] font-semibold shrink-0"
-                >
-                  <Moon className="w-3 h-3 text-indigo-500" />
-                  Dọn RAM
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* 1b. Eye-Care Blue-Light Warm Filter & Per-Site Dark Web */}
-          {eyeCare && onUpdateEyeCare && (
-            <div className="rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
-                  <Sun className="w-3.5 h-3.5 text-amber-500" />
-                  Bảo vệ mắt (Eye-Care)
-                </span>
-                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-amber-200/60 dark:border-slate-700">
-                  {(
-                    [
-                      { id: 'off', label: 'Tắt' },
-                      { id: 'on', label: 'Bật' },
-                      { id: 'schedule', label: '19h–6h' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onUpdateEyeCare({ ...eyeCare, mode: opt.id })}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
-                        eyeCare.mode === opt.id
-                          ? 'bg-amber-500 text-white'
-                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <span className="text-[10px] text-amber-800/80 dark:text-amber-300/80 whitespace-nowrap tabular-nums">
-                    Độ ấm {eyeCare.warmth}%
-                  </span>
-                  <input
-                    type="range"
-                    min={15}
-                    max={55}
-                    value={eyeCare.warmth}
-                    onChange={(e) =>
-                      onUpdateEyeCare({
-                        ...eyeCare,
-                        mode: eyeCare.mode === 'off' ? 'on' : eyeCare.mode,
-                        warmth: Number(e.target.value),
-                      })
-                    }
-                    className="flex-1 accent-amber-500 h-1"
-                  />
-                </div>
-                {onToggleDarkWeb && (
+              {/* 0b. Clean 3-Category Segmented Switcher (Đọc & AI · Dọn & Bảo mật · Năng suất) */}
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-[11px] font-medium">
+                {(
+                  [
+                    { id: 'reading', label: 'Đọc & AI' },
+                    { id: 'clean', label: 'Dọn & Bảo mật' },
+                    { id: 'work', label: 'Năng suất' },
+                  ] as const
+                ).map((tab) => (
                   <button
+                    key={tab.id}
                     type="button"
-                    onClick={onToggleDarkWeb}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-semibold border whitespace-nowrap transition-colors ${
-                      darkWeb
-                        ? 'bg-slate-900 text-white border-slate-700'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                    onClick={() => handleSelectCategory(tab.id)}
+                    className={`py-1.5 px-1.5 rounded-lg transition-colors whitespace-nowrap text-center ${
+                      activeCategory === tab.id
+                        ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {darkWeb ? 'Nền tối: Bật' : 'Tối trang này'}
+                    {tab.label}
                   </button>
-                )}
+                ))}
               </div>
-            </div>
-          )}
 
-          {/* 1c. Duplicate Tab Cleaner Alert (appears only when duplicates exist) */}
-          {duplicateTabCount > 0 && onCleanDuplicateTabs && (
-            <button
-              type="button"
-              onClick={() => {
-                onCleanDuplicateTabs();
-                onClose();
-              }}
-              className="w-full px-3 py-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/15 border border-sky-500/25 flex items-center justify-between gap-2 text-left transition-colors"
-            >
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
-                <Layers className="w-3.5 h-3.5 shrink-0" />
-                Gộp & đóng {duplicateTabCount} tab bị trùng
-              </span>
-              <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400">Dọn ngay</span>
-            </button>
-          )}
+              {/* TAB 1: ĐỌC & AI */}
+              {activeCategory === 'reading' && (
+                <div className="space-y-2.5">
+                  {/* Compact Page Render Mode Switch (when on a webpage) */}
+                  {canSwitchRenderMode && onSelectRenderMode && (
+                    <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-1.5 grid grid-cols-3 gap-1">
+                      {canUseLiveRender && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectRenderMode('live');
+                            onClose();
+                          }}
+                          className={`inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+                            renderMode === 'live'
+                              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          <Radio className="w-3 h-3 text-emerald-500" />
+                          Trực tiếp
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectRenderMode('clean');
+                          onClose();
+                        }}
+                        className={`py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+                          renderMode === 'clean'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        Web sạch
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectRenderMode('reader');
+                          onClose();
+                        }}
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+                          renderMode === 'reader'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <BookOpen className="w-3 h-3 text-sky-500" />
+                        Chế độ đọc
+                      </button>
+                    </div>
+                  )}
 
-          {/* 1d. Multi-Account Session Container Switcher (run 2-3 Zalo / Gmail / ERP accounts side by side) */}
-          {onChangeSessionContainer && (
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
-                  <Users className="w-3.5 h-3.5 text-sky-500" />
-                  Phiên đăng nhập riêng (Multi-Account)
-                </span>
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {SESSION_CONTAINERS.map((sc) => {
-                  const active = sessionContainerId === sc.id;
-                  return (
-                    <button
-                      key={sc.id}
-                      type="button"
-                      title={sc.description}
-                      onClick={() => {
-                        onChangeSessionContainer(sc.id);
-                        onClose();
-                      }}
-                      className={`py-1.5 px-1 rounded-lg text-[10px] font-semibold flex flex-col items-center gap-1 transition-colors border ${
-                        active
-                          ? 'bg-white dark:bg-slate-900 border-sky-500 text-slate-900 dark:text-white shadow-2xs'
-                          : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-900/60'
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {onOpenAiDigest && (
+                      <button
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onClose();
+                          onOpenAiDigest('digest');
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 hover:bg-indigo-500/15 text-left disabled:opacity-40 transition-colors"
+                      >
+                        <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 truncate">
+                            Tóm tắt nhanh AI
+                          </p>
+                          <p className="text-[10px] text-indigo-600/80 dark:text-indigo-300/80 truncate">
+                            Ý chính & Flashcards
+                          </p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenOfflineVault && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          if (isWeb && onSaveCurrentOffline) {
+                            onSaveCurrentOffline();
+                          } else {
+                            onOpenOfflineVault();
+                          }
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 hover:bg-emerald-500/15 text-left transition-colors"
+                      >
+                        <WifiOff className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                            {isWeb ? 'Lưu đọc Offline' : `Kho Offline (${offlineCount})`}
+                          </p>
+                          <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 truncate">
+                            {offlineCount > 0 ? `${offlineCount} bài đã lưu` : 'Đọc không cần mạng'}
+                          </p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onAddToListenQueue && (
+                      <button
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onClose();
+                          onAddToListenQueue();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+                      >
+                        <Headphones className="w-4 h-4 text-indigo-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">
+                            Hàng chờ nghe{listenQueueCount > 0 ? ` (${listenQueueCount})` : ''}
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">Phát nối tiếp</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onBilingualRead && (
+                      <button
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onClose();
+                          onBilingualRead();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/15 text-left disabled:opacity-40 transition-colors"
+                      >
+                        <Languages className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                            Đọc song ngữ
+                          </p>
+                          <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 truncate">
+                            Dịch dưới từng đoạn
+                          </p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onTranslatePage && (
+                      <button
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onClose();
+                          onTranslatePage();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+                      >
+                        <Languages className="w-4 h-4 text-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Dịch toàn trang</p>
+                          <p className="text-[10px] text-slate-500 truncate">Sang Tiếng Việt</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenFlashcards && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenFlashcards();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/15 text-left transition-colors"
+                      >
+                        <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                            Flashcards Anh
+                          </p>
+                          <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 truncate tabular-nums">
+                            {flashcardDueCount > 0 ? `${flashcardDueCount} thẻ cần ôn` : 'Luyện từ vựng'}
+                          </p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenMorningBriefing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenMorningBriefing();
+                        }}
+                        className="col-span-2 flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/15 text-left transition-colors"
+                      >
+                        <Headphones className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 truncate">
+                            Nghe Tin Sáng (RSS & Podcast)
+                          </p>
+                          <p className="text-[10px] text-amber-700/80 dark:text-amber-400/80 truncate">
+                            Tổng hợp tin nhanh & đọc tự động
+                          </p>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Eye-Care Blue-Light Warm Filter & Per-Site Dark Web */}
+                  {eyeCare && onUpdateEyeCare && (
+                    <div className="rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                          <Sun className="w-3.5 h-3.5 text-amber-500" />
+                          Bảo vệ mắt (Eye-Care)
+                        </span>
+                        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-amber-200/60 dark:border-slate-700">
+                          {(
+                            [
+                              { id: 'off', label: 'Tắt' },
+                              { id: 'on', label: 'Bật' },
+                              { id: 'schedule', label: '19h–6h' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onUpdateEyeCare({ ...eyeCare, mode: opt.id })}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
+                                eyeCare.mode === opt.id
+                                  ? 'bg-amber-500 text-white'
+                                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <span className="text-[10px] text-amber-800/80 dark:text-amber-300/80 whitespace-nowrap tabular-nums">
+                            Độ ấm {eyeCare.warmth}%
+                          </span>
+                          <input
+                            type="range"
+                            min={15}
+                            max={55}
+                            value={eyeCare.warmth}
+                            onChange={(e) =>
+                              onUpdateEyeCare({
+                                ...eyeCare,
+                                mode: eyeCare.mode === 'off' ? 'on' : eyeCare.mode,
+                                warmth: Number(e.target.value),
+                              })
+                            }
+                            className="flex-1 accent-amber-500 h-1"
+                          />
+                        </div>
+                        {onToggleDarkWeb && (
+                          <button
+                            type="button"
+                            onClick={onToggleDarkWeb}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-semibold border whitespace-nowrap transition-colors ${
+                              darkWeb
+                                ? 'bg-slate-900 text-white border-slate-700'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {darkWeb ? 'Nền tối: Bật' : 'Tối trang này'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 2: DỌN & BẢO MẬT */}
+              {activeCategory === 'clean' && (
+                <div className="space-y-2.5">
+                  {/* Priority Performance Row: Lite Mode & Instant RAM Sleep */}
+                  {onToggleLiteMode && (
+                    <div
+                      className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                        liteMode
+                          ? 'bg-emerald-500/10 border-emerald-500/30'
+                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800'
                       }`}
                     >
-                      <span className={`w-2 h-2 rounded-full ${sc.dotClass}`} />
-                      <span className="truncate w-full text-center">{sc.shortLabel}</span>
+                      <button
+                        type="button"
+                        onClick={onToggleLiteMode}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                      >
+                        <span
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                            liteMode
+                              ? 'bg-emerald-500 text-white'
+                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-amber-500'
+                          }`}
+                        >
+                          <Zap className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold truncate">
+                            Chế độ Siêu nhẹ {liteMode ? '· Đang bật' : ''}
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            Ngủ đông tab nền, tối ưu RAM
+                          </p>
+                        </div>
+                      </button>
+
+                      {onSleepBackgroundTabs && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSleepBackgroundTabs();
+                            onClose();
+                          }}
+                          title="Ngủ đông toàn bộ tab nền để giải phóng RAM ngay"
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[10px] font-semibold shrink-0"
+                        >
+                          <Moon className="w-3 h-3 text-indigo-500" />
+                          Dọn RAM
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {duplicateTabCount > 0 && onCleanDuplicateTabs && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCleanDuplicateTabs();
+                        onClose();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/15 border border-sky-500/25 flex items-center justify-between gap-2 text-left transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                        <Layers className="w-3.5 h-3.5 shrink-0" />
+                        Gộp & đóng {duplicateTabCount} tab bị trùng
+                      </span>
+                      <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400">Dọn ngay</span>
                     </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                  )}
 
-          {/* 2. Compact Page Render Mode Switch (when on a webpage) */}
-          {canSwitchRenderMode && onSelectRenderMode && (
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-1.5 grid grid-cols-3 gap-1">
-              {canUseLiveRender && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectRenderMode('live');
-                    onClose();
-                  }}
-                  className={`inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
-                    renderMode === 'live'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {onToggleElementZapper && (
+                      <button
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onClose();
+                          onToggleElementZapper();
+                        }}
+                        className={`flex items-center gap-2 p-2.5 rounded-xl border text-left disabled:opacity-40 transition-colors ${
+                          zapperActive
+                            ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-200'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Zap className="w-4 h-4 text-rose-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">
+                            {zapperActive ? 'Đang bật Zapper' : 'Xóa rác (Zapper)'}
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {zapperCount > 0 ? `Đã ẩn ${zapperCount} mục` : 'Ẩn banner/popup'}
+                          </p>
+                        </div>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={!isWeb || burning}
+                      onClick={() => void handleBurn()}
+                      className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/15 text-left disabled:opacity-40 transition-colors"
+                    >
+                      <Flame className="w-4 h-4 text-rose-500 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 truncate">
+                          {burning ? 'Đang xóa...' : 'Đốt sạch trang'}
+                        </p>
+                        <p className="text-[10px] text-rose-600/80 dark:text-rose-400/80 truncate">
+                          Xóa cookie trang này
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!isWeb}
+                      onClick={handleCopyCleanLink}
+                      className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+                    >
+                      {copiedClean ? (
+                        <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                      ) : (
+                        <Copy className="w-4 h-4 text-sky-500 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold truncate">
+                          {copiedClean ? 'Đã chép link!' : 'Chép Link Sạch'}
+                        </p>
+                        <p className="text-[10px] text-slate-500 truncate">
+                          {cleaned.removedCount > 0 ? `Bỏ ${cleaned.removedCount} tracking` : 'Link gọn sạch'}
+                        </p>
+                      </div>
+                    </button>
+
+                    {onTriggerPinLock && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onTriggerPinLock();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                      >
+                        <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Khóa nhanh PIN</p>
+                          <p className="text-[10px] text-slate-500 truncate">Ctrl+Shift+L</p>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+
+                  {burnMessage && (
+                    <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                      {burnMessage}
+                    </div>
+                  )}
+
+                  {/* Multi-Account Session Container Switcher */}
+                  {onChangeSessionContainer && (
+                    <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 p-2.5 space-y-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                        <Users className="w-3.5 h-3.5 text-sky-500" />
+                        Phiên đăng nhập riêng (Multi-Account)
+                      </span>
+                      <div className="grid grid-cols-5 gap-1">
+                        {SESSION_CONTAINERS.map((sc) => {
+                          const active = sessionContainerId === sc.id;
+                          return (
+                            <button
+                              key={sc.id}
+                              type="button"
+                              title={sc.description}
+                              onClick={() => {
+                                onChangeSessionContainer(sc.id);
+                                onClose();
+                              }}
+                              className={`py-1.5 px-1 rounded-lg text-[10px] font-semibold flex flex-col items-center gap-1 transition-colors border ${
+                                active
+                                  ? 'bg-white dark:bg-slate-900 border-sky-500 text-slate-900 dark:text-white shadow-2xs'
+                                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-900/60'
+                              }`}
+                            >
+                              <span className={`w-2 h-2 rounded-full ${sc.dotClass}`} />
+                              <span className="truncate w-full text-center">{sc.shortLabel}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: NĂNG SUẤT */}
+              {activeCategory === 'work' && (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {onCaptureScreenshot && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onCaptureScreenshot();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                      >
+                        <Camera className="w-4 h-4 text-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Chụp màn hình</p>
+                          <p className="text-[10px] text-slate-500 truncate">Ctrl+Shift+S</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenMediaDownloader && (
+                      <button
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onClose();
+                          onOpenMediaDownloader();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+                      >
+                        <Clapperboard className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">
+                            Tải Video/MP3{detectedMediaCount > 0 ? ` (${detectedMediaCount})` : ''}
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">Bắt media trang</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenSendTab && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenSendTab();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                      >
+                        <Send className="w-4 h-4 text-blue-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Gửi Tab thiết bị</p>
+                          <p className="text-[10px] text-slate-500 truncate">Mở tiếp ĐT / PC</p>
+                        </div>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={!isWeb}
+                      onClick={() => {
+                        onClose();
+                        onOpenQr(pageUrl);
+                      }}
+                      className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+                    >
+                      <QrCode className="w-4 h-4 text-indigo-500 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold truncate">Mã QR trang</p>
+                        <p className="text-[10px] text-slate-500 truncate">Mở nhanh sang ĐT</p>
+                      </div>
+                    </button>
+
+                    {onOpenAutofillVault && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenAutofillVault();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                      >
+                        <FileCheck2 className="w-4 h-4 text-indigo-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Điền Form 1 chạm</p>
+                          <p className="text-[10px] text-slate-500 truncate">MST · Hóa đơn · STK</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenEmailWriter && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenEmailWriter();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                      >
+                        <PenLine className="w-4 h-4 text-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Soạn Email Anh-Việt</p>
+                          <p className="text-[10px] text-slate-500 truncate">Mẫu chuẩn công sở</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenPageExtractor && (
+                      <button
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onClose();
+                          onOpenPageExtractor();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+                      >
+                        <FileSpreadsheet className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Trích xuất dữ liệu</p>
+                          <p className="text-[10px] text-slate-500 truncate">CSV · SĐT · Ảnh</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenScreenTime && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenScreenTime();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                      >
+                        <BarChart3 className="w-4 h-4 text-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Screen Time</p>
+                          <p className="text-[10px] text-slate-500 truncate">Công việc · Giải trí</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onToggleVerticalTabs && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onToggleVerticalTabs();
+                        }}
+                        className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
+                          verticalTabs
+                            ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-200'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <PanelLeft className="w-4 h-4 text-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">
+                            Tab dọc {verticalTabs ? '· Bật' : ''}
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">Kiểu Arc / Edge</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onToggleMiniAppRail && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleMiniAppRail();
+                          onClose();
+                        }}
+                        className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
+                          miniAppRailVisible
+                            ? 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <PanelRight className="w-4 h-4 text-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Thanh Mini-App</p>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {miniAppRailVisible ? 'Đang hiện' : 'Đang ẩn gọn'}
+                          </p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onToggleMouseGestures && (
+                      <button
+                        type="button"
+                        onClick={onToggleMouseGestures}
+                        className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
+                          mouseGesturesEnabled
+                            ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-200'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <MousePointerClick className="w-4 h-4 text-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">
+                            Cử chỉ chuột {mouseGesturesEnabled ? '· Bật' : ''}
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">Chuột phải: ← → ↓→</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenPomodoro && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenPomodoro();
+                        }}
+                        className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
+                          pomodoroRunning
+                            ? 'bg-rose-500/10 border-rose-500/35 text-rose-700 dark:text-rose-200'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Timer className="w-4 h-4 text-rose-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">
+                            Tập trung Pomodoro {pomodoroRunning ? '· Bật' : ''}
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">25/5 phút · Ẩn tin tức</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenBackup && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenBackup();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+                      >
+                        <FileArchive className="w-4 h-4 text-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Sao lưu / Khôi phục</p>
+                          <p className="text-[10px] text-slate-500 truncate">1 tệp .imix-backup</p>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenSiteAsApp && (
+                      <button
+                        type="button"
+                        disabled={!isWeb}
+                        onClick={() => {
+                          onClose();
+                          onOpenSiteAsApp();
+                        }}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
+                      >
+                        <AppWindow className="w-4 h-4 text-violet-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">Mở dạng App</p>
+                          <p className="text-[10px] text-slate-500 truncate">Cửa sổ riêng gọn</p>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. Collapsible Secondary Power Tools (Hidden by default to stay super clean!) */}
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((v) => !v)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-100/90 dark:bg-slate-800/70 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  Tự động F5 · Hẹn giờ · Nháp
+                  {hasActiveAdvanced && (
+                    <span className="text-[10px] font-medium text-sky-600 dark:text-sky-400">· Đang chạy</span>
+                  )}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                    advancedOpen ? 'rotate-180' : ''
                   }`}
-                >
-                  <Radio className="w-3 h-3 text-emerald-500" />
-                  Trực tiếp
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectRenderMode('clean');
-                  onClose();
-                }}
-                className={`py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
-                  renderMode === 'clean'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Web sạch
+                />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectRenderMode('reader');
-                  onClose();
-                }}
-                className={`inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
-                  renderMode === 'reader'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <BookOpen className="w-3 h-3 text-sky-500" />
-                Chế độ đọc
-              </button>
-            </div>
-          )}
-
-          {/* 3. Essential Fast-Browsing Actions (Clean 2-Column Grid) */}
-          <div className="grid grid-cols-2 gap-1.5">
-            {onOpenAiDigest && (
-              <button
-                type="button"
-                disabled={!isWeb}
-                onClick={() => {
-                  onClose();
-                  onOpenAiDigest('digest');
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 hover:bg-indigo-500/15 text-left disabled:opacity-40 transition-colors"
-              >
-                <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 truncate">
-                    Tóm tắt nhanh AI
-                  </p>
-                  <p className="text-[10px] text-indigo-600/80 dark:text-indigo-300/80 truncate">
-                    Ý chính & Flashcards
-                  </p>
-                </div>
-              </button>
-            )}
-
-            {onOpenOfflineVault && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  if (isWeb && onSaveCurrentOffline) {
-                    onSaveCurrentOffline();
-                  } else {
-                    onOpenOfflineVault();
-                  }
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 hover:bg-emerald-500/15 text-left transition-colors"
-              >
-                <WifiOff className="w-4 h-4 text-emerald-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
-                    {isWeb ? 'Lưu đọc Offline' : `Kho Offline (${offlineCount})`}
-                  </p>
-                  <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 truncate">
-                    {offlineCount > 0 ? `${offlineCount} bài đã lưu` : 'Đọc không cần mạng'}
-                  </p>
-                </div>
-              </button>
-            )}
-
-            {onToggleElementZapper && (
-              <button
-                type="button"
-                disabled={!isWeb}
-                onClick={() => {
-                  onClose();
-                  onToggleElementZapper();
-                }}
-                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left disabled:opacity-40 transition-colors ${
-                  zapperActive
-                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-200'
-                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Zap className="w-4 h-4 text-rose-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">
-                    {zapperActive ? 'Đang bật Zapper' : 'Xóa rác (Zapper)'}
-                  </p>
-                  <p className="text-[10px] text-slate-500 truncate">
-                    {zapperCount > 0 ? `Đã ẩn ${zapperCount} mục` : 'Ẩn banner/popup'}
-                  </p>
-                </div>
-              </button>
-            )}
-
-            {onAddToListenQueue && (
-              <button
-                type="button"
-                disabled={!isWeb}
-                onClick={() => {
-                  onClose();
-                  onAddToListenQueue();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
-              >
-                <Headphones className="w-4 h-4 text-indigo-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">
-                    Hàng chờ nghe{listenQueueCount > 0 ? ` (${listenQueueCount})` : ''}
-                  </p>
-                  <p className="text-[10px] text-slate-500 truncate">Phát nối tiếp kiểu Podcast</p>
-                </div>
-              </button>
-            )}
-
-            {onOpenSendTab && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenSendTab();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
-              >
-                <Send className="w-4 h-4 text-blue-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Gửi Tab thiết bị</p>
-                  <p className="text-[10px] text-slate-500 truncate">Mở tiếp trên ĐT/PC</p>
-                </div>
-              </button>
-            )}
-
-            {onToggleVerticalTabs && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onToggleVerticalTabs();
-                }}
-                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
-                  verticalTabs
-                    ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-200'
-                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <PanelLeft className="w-4 h-4 text-sky-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">
-                    Tab dọc {verticalTabs ? '· Đang bật' : ''}
-                  </p>
-                  <p className="text-[10px] text-slate-500 truncate">Kiểu Arc / Edge</p>
-                </div>
-              </button>
-            )}
-
-            {onCaptureScreenshot && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onCaptureScreenshot();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
-              >
-                <Camera className="w-4 h-4 text-sky-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Chụp màn hình</p>
-                  <p className="text-[10px] text-slate-500 truncate">Ctrl+Shift+S</p>
-                </div>
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={!isWeb}
-              onClick={handleCopyCleanLink}
-              className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
-            >
-              {copiedClean ? (
-                <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-              ) : (
-                <Copy className="w-4 h-4 text-sky-500 shrink-0" />
-              )}
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold truncate">
-                  {copiedClean ? 'Đã chép link!' : 'Chép Link Sạch'}
-                </p>
-                <p className="text-[10px] text-slate-500 truncate">
-                  {cleaned.removedCount > 0 ? `Bỏ ${cleaned.removedCount} tracking` : 'Link gọn sạch'}
-                </p>
-              </div>
-            </button>
-
-            {onOpenMediaDownloader && (
-              <button
-                type="button"
-                disabled={!isWeb}
-                onClick={() => {
-                  onClose();
-                  onOpenMediaDownloader();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
-              >
-                <Clapperboard className="w-4 h-4 text-emerald-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">
-                    Tải Video/MP3{detectedMediaCount > 0 ? ` (${detectedMediaCount})` : ''}
-                  </p>
-                  <p className="text-[10px] text-slate-500 truncate">Bắt media trang</p>
-                </div>
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={!isWeb}
-              onClick={() => {
-                onClose();
-                onOpenQr(pageUrl);
-              }}
-              className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
-            >
-              <QrCode className="w-4 h-4 text-indigo-500 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold truncate">Mã QR trang</p>
-                <p className="text-[10px] text-slate-500 truncate">Mở nhanh sang ĐT</p>
-              </div>
-            </button>
-
-            {onToggleMiniAppRail && (
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleMiniAppRail();
-                  onClose();
-                }}
-                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
-                  miniAppRailVisible
-                    ? 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
-                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <PanelRight className="w-4 h-4 text-sky-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Thanh Mini-App</p>
-                  <p className="text-[10px] text-slate-500 truncate">
-                    {miniAppRailVisible ? 'Đang hiện' : 'Đang ẩn gọn'}
-                  </p>
-                </div>
-              </button>
-            )}
-
-            {onOpenFlashcards && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenFlashcards();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/15 text-left transition-colors"
-              >
-                <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
-                    Flashcards Anh
-                  </p>
-                  <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 truncate tabular-nums">
-                    {flashcardDueCount > 0 ? `${flashcardDueCount} thẻ cần ôn` : 'Luyện từ vựng'}
-                  </p>
-                </div>
-              </button>
-            )}
-
-            {onOpenPageExtractor && (
-              <button
-                type="button"
-                disabled={!isWeb}
-                onClick={() => {
-                  onClose();
-                  onOpenPageExtractor();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
-              >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Trích xuất dữ liệu</p>
-                  <p className="text-[10px] text-slate-500 truncate">Bảng CSV · SĐT · Ảnh</p>
-                </div>
-              </button>
-            )}
-
-            {onBilingualRead && (
-              <button
-                type="button"
-                disabled={!isWeb}
-                onClick={() => {
-                  onClose();
-                  onBilingualRead();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/15 text-left disabled:opacity-40 transition-colors"
-              >
-                <Languages className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
-                    Đọc song ngữ
-                  </p>
-                  <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 truncate">
-                    Dịch dưới từng đoạn
-                  </p>
-                </div>
-              </button>
-            )}
-
-            {onTriggerPinLock && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onTriggerPinLock();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
-              >
-                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Khóa nhanh PIN</p>
-                  <p className="text-[10px] text-slate-500 truncate">Ctrl+Shift+L</p>
-                </div>
-              </button>
-            )}
-
-            {onOpenMorningBriefing && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenMorningBriefing();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/15 text-left transition-colors"
-              >
-                <Headphones className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 truncate">
-                    Nghe Tin Sáng
-                  </p>
-                  <p className="text-[10px] text-amber-700/80 dark:text-amber-400/80 truncate">
-                    RSS & Podcast đọc
-                  </p>
-                </div>
-              </button>
-            )}
-
-            {onOpenScreenTime && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenScreenTime();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
-              >
-                <BarChart3 className="w-4 h-4 text-sky-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Screen Time</p>
-                  <p className="text-[10px] text-slate-500 truncate">Công việc · Giải trí</p>
-                </div>
-              </button>
-            )}
-
-            {onOpenAutofillVault && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAutofillVault();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
-              >
-                <FileCheck2 className="w-4 h-4 text-indigo-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Điền Form 1 chạm</p>
-                  <p className="text-[10px] text-slate-500 truncate">MST · Hóa đơn · STK</p>
-                </div>
-              </button>
-            )}
-
-            {onOpenEmailWriter && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenEmailWriter();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
-              >
-                <PenLine className="w-4 h-4 text-sky-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Soạn Email Anh-Việt</p>
-                  <p className="text-[10px] text-slate-500 truncate">Mẫu chuẩn công sở</p>
-                </div>
-              </button>
-            )}
-
-            {onToggleMouseGestures && (
-              <button
-                type="button"
-                onClick={onToggleMouseGestures}
-                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition-colors ${
-                  mouseGesturesEnabled
-                    ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-200'
-                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <MousePointerClick className="w-4 h-4 text-sky-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">
-                    Cử chỉ chuột {mouseGesturesEnabled ? '· Bật' : ''}
-                  </p>
-                  <p className="text-[10px] text-slate-500 truncate">Chuột phải: ← → ↓→</p>
-                </div>
-              </button>
-            )}
-
-            {onTranslatePage && (
-              <button
-                type="button"
-                disabled={!isWeb}
-                onClick={() => {
-                  onClose();
-                  onTranslatePage();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
-              >
-                <Languages className="w-4 h-4 text-sky-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Dịch toàn trang</p>
-                  <p className="text-[10px] text-slate-500 truncate">Sang Tiếng Việt</p>
-                </div>
-              </button>
-            )}
-
-            {onOpenSiteAsApp && (
-              <button
-                type="button"
-                disabled={!isWeb}
-                onClick={() => {
-                  onClose();
-                  onOpenSiteAsApp();
-                }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-left disabled:opacity-40 transition-colors"
-              >
-                <AppWindow className="w-4 h-4 text-violet-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold truncate">Mở dạng App</p>
-                  <p className="text-[10px] text-slate-500 truncate">Cửa sổ riêng gọn</p>
-                </div>
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={!isWeb || burning}
-              onClick={() => void handleBurn()}
-              className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/15 text-left disabled:opacity-40 transition-colors"
-            >
-              <Flame className="w-4 h-4 text-rose-500 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 truncate">
-                  {burning ? 'Đang xóa...' : 'Đốt sạch trang'}
-                </p>
-                <p className="text-[10px] text-rose-600/80 dark:text-rose-400/80 truncate">
-                  Xóa cookie trang này
-                </p>
-              </div>
-            </button>
-          </div>
-
-          {burnMessage && (
-            <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-              {burnMessage}
-            </div>
-          )}
-
-          {/* 4. Collapsible Secondary Power Tools (Hidden by default to stay super clean!) */}
-          <button
-            type="button"
-            onClick={() => setAdvancedOpen((v) => !v)}
-            className="w-full px-3 py-2 rounded-xl bg-slate-100/90 dark:bg-slate-800/70 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              Công cụ nâng cao
-              {hasActiveAdvanced && (
-                <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-              )}
-            </span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-                advancedOpen ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
 
           {advancedOpen && (
             <div className="space-y-2.5 pt-0.5">

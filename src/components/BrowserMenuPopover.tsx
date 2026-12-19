@@ -12,11 +12,13 @@ import {
   Contrast,
   Download,
   EyeOff,
+  FileArchive,
   KeyRound,
   Layers,
   Lock,
   Mail,
   Maximize2,
+  Minimize2,
   Minus,
   Package,
   Palette,
@@ -30,16 +32,21 @@ import {
   Settings,
   Sparkles,
   Tag,
+  Timer,
   Trash2,
   Zap,
 } from 'lucide-react';
 import type { SidePanelMode } from '../types/browser';
+
+export type BookmarkBarMode = 'newtab' | 'always' | 'hidden';
 
 interface BrowserMenuPopoverProps {
   open: boolean;
   zoomPercent: number;
   darkWeb: boolean;
   liteMode: boolean;
+  compactChrome?: boolean;
+  bookmarkBarMode?: BookmarkBarMode;
   verticalTabs?: boolean;
   miniAppRailVisible: boolean;
   hasUnreadReadLater: boolean;
@@ -56,6 +63,8 @@ interface BrowserMenuPopoverProps {
   onToggleFind: () => void;
   onToggleFocusMode: () => void;
   onToggleLiteMode: () => void;
+  onToggleCompactChrome?: () => void;
+  onCycleBookmarkBarMode?: () => void;
   onToggleVerticalTabs?: () => void;
   onToggleMiniAppRail: () => void;
   onOpenPanel: (panel: SidePanelMode) => void;
@@ -78,6 +87,8 @@ interface BrowserMenuPopoverProps {
   onToggleDemoMode?: () => void;
   onOpenTempMail?: () => void;
   onOpenTabPack?: () => void;
+  onOpenPomodoro?: () => void;
+  onOpenBackup?: () => void;
   onOpenLanding?: () => void;
   windowLabel?: string;
   onTriggerLock: () => void;
@@ -88,6 +99,8 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
   zoomPercent,
   darkWeb,
   liteMode,
+  compactChrome = false,
+  bookmarkBarMode = 'newtab',
   verticalTabs = false,
   miniAppRailVisible,
   hasUnreadReadLater,
@@ -104,6 +117,8 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
   onToggleFind,
   onToggleFocusMode,
   onToggleLiteMode,
+  onToggleCompactChrome,
+  onCycleBookmarkBarMode,
   onToggleVerticalTabs,
   onToggleMiniAppRail,
   onOpenPanel,
@@ -126,6 +141,8 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
   onToggleDemoMode,
   onOpenTempMail,
   onOpenTabPack,
+  onOpenPomodoro,
+  onOpenBackup,
   onOpenLanding,
   windowLabel,
   onTriggerLock,
@@ -146,45 +163,109 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
   const rowBtn =
     'w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100/90 dark:hover:bg-slate-800/80 transition-colors';
 
+  const bookmarkModeLabel =
+    bookmarkBarMode === 'always'
+      ? 'Luôn hiện'
+      : bookmarkBarMode === 'newtab'
+      ? 'Chỉ Tab mới'
+      : 'Đang ẩn';
+
+  // Secondary / Power tools neatly tucked in the expandable "Công cụ nâng cao" drawer
   const moreToolsContent = (
-    <div className="py-1.5 divide-y divide-slate-200/70 dark:divide-slate-800">
+    <div className="py-1.5 divide-y divide-slate-200/70 dark:divide-slate-800 max-h-[70vh] overflow-y-auto">
+      <div className="py-1">
+        {onCaptureScreenshot && (
+          <button type="button" onClick={() => run(onCaptureScreenshot)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <Camera className="w-3.5 h-3.5 text-sky-500" />
+              Chụp màn hình & Chú thích
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">Ctrl+Shift+S</span>
+          </button>
+        )}
+        <button type="button" onClick={() => run(onOpenMediaDownloader)} className={rowBtn}>
+          <span className="inline-flex items-center gap-2.5">
+            <Clapperboard className="w-3.5 h-3.5 text-emerald-500" />
+            Tải Video / MP3 tích hợp
+          </span>
+          {detectedMediaCount > 0 ? (
+            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {detectedMediaCount}
+            </span>
+          ) : null}
+        </button>
+        <button type="button" onClick={() => run(onOpenSnippetsVault)} className={rowBtn}>
+          <span className="inline-flex items-center gap-2.5">
+            <ClipboardList className="w-3.5 h-3.5 text-sky-500" />
+            Kho Clipboard & Mẫu nhanh
+          </span>
+          <span className="text-[10px] font-mono text-slate-400">Alt+V</span>
+        </button>
+        {onOpenDropShelf && (
+          <button type="button" onClick={() => run(onOpenDropShelf)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <Layers className="w-3.5 h-3.5 text-amber-500" />
+              Kệ Kéo-Thả Tạm (Drop Shelf)
+            </span>
+            {dropShelfCount > 0 ? (
+              <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                {dropShelfCount}
+              </span>
+            ) : null}
+          </button>
+        )}
+        {onPrintPage && (
+          <button type="button" onClick={() => run(onPrintPage)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <Printer className="w-3.5 h-3.5 text-slate-500" />
+              In trang
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">Ctrl+P</span>
+          </button>
+        )}
+        <button type="button" onClick={() => run(onToggleFind)} className={rowBtn}>
+          <span className="inline-flex items-center gap-2.5">
+            <Search className="w-3.5 h-3.5 text-slate-500" />
+            Tìm từ khóa trên trang
+          </span>
+          <span className="text-[10px] font-mono text-slate-400">Ctrl+F</span>
+        </button>
+      </div>
+
       <div className="py-1">
         {onOpenCommandPalette && (
           <button type="button" onClick={() => run(onOpenCommandPalette)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
-              <Search className="w-3.5 h-3.5 text-slate-500" />
-              Tìm thẻ & Bảng lệnh
+              <Search className="w-3.5 h-3.5 text-sky-500" />
+              Bảng lệnh nhanh
             </span>
             <span className="text-[10px] font-mono text-slate-400">Ctrl+K</span>
+          </button>
+        )}
+        {onToggleVerticalTabs && (
+          <button type="button" onClick={() => run(onToggleVerticalTabs)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <PanelLeft className="w-3.5 h-3.5 text-indigo-500" />
+              {verticalTabs ? 'Chuyển sang Tab ngang' : 'Chuyển sang Tab dọc'}
+            </span>
           </button>
         )}
         <button type="button" onClick={() => run(onOpenWindowLabel)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Tag className="w-3.5 h-3.5 text-sky-500" />
-            Đặt tên cho cửa sổ{windowLabel ? ` (${windowLabel})` : ''}
+            Chú thích cửa sổ{windowLabel ? ` (${windowLabel})` : ''}
           </span>
         </button>
-        {onToggleVerticalTabs && (
-          <button type="button" onClick={() => run(onToggleVerticalTabs)} className={rowBtn}>
-            <span className="inline-flex items-center gap-2.5">
-              <PanelLeft className="w-3.5 h-3.5 text-indigo-500" />
-              {verticalTabs ? 'Chuyển thẻ sang chiều ngang' : 'Hiện các thẻ theo chiều dọc'}
-            </span>
-          </button>
-        )}
         <button type="button" onClick={() => run(() => onOpenPanel('customize'))} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Palette className="w-3.5 h-3.5 text-sky-500" />
-            Tuỳ chỉnh giao diện & Hình nền
+            Giao diện & Hình nền
           </span>
         </button>
-      </div>
-
-      <div className="py-1">
         <button type="button" onClick={() => run(onToggleDarkWeb)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Contrast className="w-3.5 h-3.5 text-violet-500" />
-            Nền tối cho mọi trang web
+            Nền tối mọi trang web
           </span>
           <span className="text-[10px] text-slate-400">{darkWeb ? 'Bật' : 'Tắt'}</span>
         </button>
@@ -202,12 +283,11 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           </span>
           <span className="text-[10px] text-slate-400">{miniAppRailVisible ? 'Hiện' : 'Ẩn'}</span>
         </button>
-        <button type="button" onClick={() => run(onToggleFind)} className={rowBtn}>
+        <button type="button" onClick={() => run(() => onOpenSettings('extensions'))} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
-            <Search className="w-3.5 h-3.5 text-slate-500" />
-            Tìm từ khóa trên trang
+            <Puzzle className="w-3.5 h-3.5 text-violet-500" />
+            Tiện ích mở rộng
           </span>
-          <span className="text-[10px] font-mono text-slate-400">Ctrl+F</span>
         </button>
       </div>
 
@@ -234,7 +314,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onOpenTempMail)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Mail className="w-3.5 h-3.5 text-sky-500" />
-              Email Ẩn Danh & Tự bắt OTP
+              Email Ẩn Danh & OTP
             </span>
           </button>
         )}
@@ -244,6 +324,24 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               <Package className="w-3.5 h-3.5 text-violet-500" />
               Gói Tab Chia Sẻ (.imix)
             </span>
+          </button>
+        )}
+        {onOpenPomodoro && (
+          <button type="button" onClick={() => run(onOpenPomodoro)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <Timer className="w-3.5 h-3.5 text-rose-500" />
+              Hẹn giờ tập trung Pomodoro
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">/pomo</span>
+          </button>
+        )}
+        {onOpenBackup && (
+          <button type="button" onClick={() => run(onOpenBackup)} className={rowBtn}>
+            <span className="inline-flex items-center gap-2.5">
+              <FileArchive className="w-3.5 h-3.5 text-sky-500" />
+              Sao lưu & Khôi phục (.imix-backup)
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">/backup</span>
           </button>
         )}
         {onTriggerBossKey && (
@@ -277,27 +375,27 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
 
   return (
     <div className="fixed inset-0 z-50" onClick={onClose}>
-      {/* Chrome-style Nested Flyout Submenu ("Công cụ khác") anchored cleanly to the left on md+ screens */}
+      {/* Desktop Flyout Submenu ("Công cụ nâng cao") */}
       {moreToolsOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="hidden md:block fixed bottom-16 right-[358px] w-[268px] rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
+          className="hidden md:block fixed top-20 right-[348px] w-[264px] rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
         >
           {moreToolsContent}
         </div>
       )}
 
-      {/* Main Chrome 2026 Grouped Card Menu */}
+      {/* Streamlined 2-Section Main Overflow Menu */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="fixed top-20 right-3 w-[340px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5.5rem)] flex flex-col rounded-2xl bg-slate-100/95 dark:bg-slate-950/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
+        className="fixed top-20 right-3 w-[330px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5.5rem)] flex flex-col rounded-2xl bg-slate-100/95 dark:bg-slate-950/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
       >
-        {/* 1. TOP 3 QUICK TILES (Chrome 2026 style: Thẻ mới | Cửa sổ mới | Ẩn danh) */}
+        {/* Top 3 Quick Tiles */}
         <div className="p-2.5 grid grid-cols-3 gap-2 shrink-0">
           <button
             type="button"
             onClick={() => run(() => onOpenNewTab(false))}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
+            className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
           >
             <Plus className="w-4 h-4 text-slate-700 dark:text-slate-200" />
             <span className="text-[11px] font-medium">Thẻ mới</span>
@@ -306,7 +404,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button
             type="button"
             onClick={() => run(() => (onOpenNewWindow ? onOpenNewWindow() : onOpenWindowLabel()))}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
+            className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
           >
             <AppWindow className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             <span className="text-[11px] font-medium">Cửa sổ mới</span>
@@ -315,110 +413,84 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button
             type="button"
             onClick={() => run(() => onOpenNewTab(true))}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 text-violet-700 dark:text-violet-300 transition-colors shadow-2xs"
+            className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 text-violet-700 dark:text-violet-300 transition-colors shadow-2xs"
           >
             <EyeOff className="w-4 h-4" />
             <span className="text-[11px] font-medium">Ẩn danh</span>
           </button>
         </div>
 
-        {/* Scrollable Grouped Cards */}
+        {/* 2 Clean Primary Sections */}
         <div className="flex-1 overflow-y-auto px-2.5 pb-2.5 space-y-2.5">
-          {/* GROUP 1: IMIX CỦA BẠN */}
-          <div className="space-y-1.5">
-            <p className="px-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-              iMix của bạn
-            </p>
-            <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs divide-y divide-slate-100 dark:divide-slate-800/80">
-              {/* Active Profile Pill Row */}
-              <button
-                type="button"
-                onClick={() => run(onOpenProfileHub || (() => onOpenSettings('profiles')))}
-                className="w-full px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <img
-                    src={activeProfilePhotoUrl || '/imix-avatar.jpg?v=2'}
-                    alt={activeProfileName || activeProfileInitials}
-                    referrerPolicy="no-referrer"
-                    className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
-                  />
-                  <span className="text-xs font-semibold truncate">{activeProfileName}</span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                      activeProfileSignedIn
-                        ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                    }`}
-                  >
-                    {activeProfileSignedIn ? 'Đã đăng nhập' : 'Cục bộ'}
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </div>
+          {/* SECTION 1: THIẾT YẾU */}
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs divide-y divide-slate-100 dark:divide-slate-800/80">
+            <button
+              type="button"
+              onClick={() => run(onOpenProfileHub || (() => onOpenSettings('profiles')))}
+              className="w-full px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <img
+                  src={activeProfilePhotoUrl || '/imix-avatar.jpg?v=2'}
+                  alt={activeProfileName || activeProfileInitials}
+                  referrerPolicy="no-referrer"
+                  className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
+                />
+                <span className="text-xs font-semibold truncate">{activeProfileName}</span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0 text-[11px] text-slate-500">
+                <span>{activeProfileSignedIn ? 'Đồng bộ' : 'Cục bộ'}</span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              </div>
+            </button>
+
+            <div className="py-1">
+              <button type="button" onClick={() => run(() => onOpenPanel('bookmarks'))} className={rowBtn}>
+                <span className="inline-flex items-center gap-2.5">
+                  <Bookmark className="w-3.5 h-3.5 text-amber-500" />
+                  Dấu trang & Đọc sau{hasUnreadReadLater ? ' ·' : ''}
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </button>
 
-              <div className="py-1">
-                <button type="button" onClick={() => run(() => onOpenPanel('passwords'))} className={rowBtn}>
-                  <span className="inline-flex items-center gap-2.5">
-                    <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
-                    Mật khẩu & Tự động điền
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </button>
+              <button type="button" onClick={() => run(() => onOpenPanel('history'))} className={rowBtn}>
+                <span className="inline-flex items-center gap-2.5">
+                  <Clock className="w-3.5 h-3.5 text-slate-500" />
+                  Nhật ký duyệt web
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">Ctrl+H</span>
+              </button>
 
-                <button type="button" onClick={() => run(() => onOpenPanel('history'))} className={rowBtn}>
-                  <span className="inline-flex items-center gap-2.5">
-                    <Clock className="w-3.5 h-3.5 text-slate-500" />
-                    Nhật ký duyệt web
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </button>
+              <button type="button" onClick={() => run(onOpenDownloads)} className={rowBtn}>
+                <span className="inline-flex items-center gap-2.5">
+                  <Download className="w-3.5 h-3.5 text-sky-500" />
+                  Tệp đã tải xuống
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">Ctrl+J</span>
+              </button>
 
-                <button type="button" onClick={() => run(onOpenDownloads)} className={rowBtn}>
-                  <span className="inline-flex items-center gap-2.5">
-                    <Download className="w-3.5 h-3.5 text-sky-500" />
-                    Tệp đã tải xuống
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">Ctrl+J</span>
-                </button>
+              <button type="button" onClick={() => run(() => onOpenPanel('passwords'))} className={rowBtn}>
+                <span className="inline-flex items-center gap-2.5">
+                  <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
+                  Mật khẩu & Tự điền
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              </button>
 
-                <button type="button" onClick={() => run(() => onOpenPanel('bookmarks'))} className={rowBtn}>
-                  <span className="inline-flex items-center gap-2.5">
-                    <Bookmark className="w-3.5 h-3.5 text-amber-500" />
-                    Dấu trang & Đọc sau{hasUnreadReadLater ? ' •' : ''}
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </button>
-
-                <button type="button" onClick={() => run(() => onOpenSettings('extensions'))} className={rowBtn}>
-                  <span className="inline-flex items-center gap-2.5">
-                    <Puzzle className="w-3.5 h-3.5 text-violet-500" />
-                    Tiện ích mở rộng
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </button>
-
-                <button type="button" onClick={() => run(() => onOpenSettings('privacy'))} className={rowBtn}>
-                  <span className="inline-flex items-center gap-2.5">
-                    <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                    Xoá dữ liệu duyệt web
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">Ctrl+Shift+Del</span>
-                </button>
-              </div>
+              <button type="button" onClick={() => run(() => onOpenSettings('privacy'))} className={rowBtn}>
+                <span className="inline-flex items-center gap-2.5">
+                  <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                  Xóa dữ liệu duyệt web
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">Ctrl+Shift+Del</span>
+              </button>
             </div>
           </div>
 
-          {/* GROUP 2: CÔNG CỤ VÀ THAO TÁC */}
-          <div className="space-y-1.5">
-            <p className="px-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-              Công cụ và thao tác
-            </p>
-
-            {/* Chrome-style Zoom Bar Card */}
-            <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2">
+          {/* SECTION 2: HIỂN THỊ & CÔNG CỤ NÂNG CAO */}
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs divide-y divide-slate-100 dark:divide-slate-800/80">
+            {/* Compact Zoom + Fullscreen Strip */}
+            <div className="px-3 py-1.5 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
                 <Search className="w-3.5 h-3.5 text-slate-500" />
                 Thu phóng
@@ -458,39 +530,28 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               </div>
             </div>
 
-            {/* Chrome-style Action List Card */}
-            <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs py-1">
-              {onPrintPage && (
-                <button type="button" onClick={() => run(onPrintPage)} className={rowBtn}>
+            <div className="py-1">
+              {onToggleCompactChrome && (
+                <button type="button" onClick={() => run(onToggleCompactChrome)} className={rowBtn}>
                   <span className="inline-flex items-center gap-2.5">
-                    <Printer className="w-3.5 h-3.5 text-slate-500" />
-                    In trang
+                    <Minimize2 className="w-3.5 h-3.5 text-sky-500" />
+                    Giao diện siêu gọn
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400">Ctrl+P</span>
+                  <span className="text-[11px] font-medium text-sky-600 dark:text-sky-400">
+                    {compactChrome ? 'Đang bật' : 'Tắt'}
+                  </span>
                 </button>
               )}
 
-              <button type="button" onClick={() => run(onOpenMediaDownloader)} className={rowBtn}>
-                <span className="inline-flex items-center gap-2.5">
-                  <Clapperboard className="w-3.5 h-3.5 text-emerald-500" />
-                  Tải Video / MP3 tích hợp
-                </span>
-                {detectedMediaCount > 0 ? (
-                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
-                    {detectedMediaCount}
-                  </span>
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                )}
-              </button>
-
-              {onCaptureScreenshot && (
-                <button type="button" onClick={() => run(onCaptureScreenshot)} className={rowBtn}>
+              {onCycleBookmarkBarMode && (
+                <button type="button" onClick={() => run(onCycleBookmarkBarMode)} className={rowBtn}>
                   <span className="inline-flex items-center gap-2.5">
-                    <Camera className="w-3.5 h-3.5 text-sky-500" />
-                    Chụp màn hình & Chú thích
+                    <Bookmark className="w-3.5 h-3.5 text-amber-500" />
+                    Thanh Dấu trang
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400">Ctrl+Shift+S</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {bookmarkModeLabel}
+                  </span>
                 </button>
               )}
 
@@ -498,37 +559,12 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
                 <button type="button" onClick={() => run(onOpenPageTools)} className={rowBtn}>
                   <span className="inline-flex items-center gap-2.5">
                     <Sparkles className="w-3.5 h-3.5 text-sky-500" />
-                    F5 tự động · Đốt trang · QR · Nháp
+                    Tiện ích nhanh (AI · Offline · Zapper)
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
               )}
 
-              <button type="button" onClick={() => run(onOpenSnippetsVault)} className={rowBtn}>
-                <span className="inline-flex items-center gap-2.5">
-                  <ClipboardList className="w-3.5 h-3.5 text-sky-500" />
-                  Kho Clipboard & Mẫu nhanh
-                </span>
-                <span className="text-[10px] font-mono text-slate-400">Alt+V</span>
-              </button>
-
-              {onOpenDropShelf && (
-                <button type="button" onClick={() => run(onOpenDropShelf)} className={rowBtn}>
-                  <span className="inline-flex items-center gap-2.5">
-                    <Layers className="w-3.5 h-3.5 text-amber-500" />
-                    Kệ Kéo-Thả Tạm (Drop Shelf)
-                  </span>
-                  {dropShelfCount > 0 ? (
-                    <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold">
-                      {dropShelfCount}
-                    </span>
-                  ) : (
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                </button>
-              )}
-
-              {/* Nested "Công cụ khác ▸" Submenu Trigger (just like Chrome Screenshot 3!) */}
               <button
                 type="button"
                 onMouseEnter={() => setMoreToolsOpen(true)}
@@ -539,7 +575,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               >
                 <span className="inline-flex items-center gap-2.5">
                   <PanelLeft className="w-3.5 h-3.5 text-slate-500" />
-                  Công cụ khác
+                  Công cụ nâng cao
                 </span>
                 <ChevronRight
                   className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
@@ -548,7 +584,6 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
                 />
               </button>
 
-              {/* Mobile / Small Viewport Inline Submenu Accordion */}
               {moreToolsOpen && (
                 <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
                   {moreToolsContent}
@@ -558,7 +593,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           </div>
         </div>
 
-        {/* 3. PINNED CHROME-STYLE FOOTER (Always 100% visible, never clipped!) */}
+        {/* Pinned Footer */}
         <div className="px-3 py-2 border-t border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
@@ -569,21 +604,13 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
             Cài đặt
           </button>
 
-          {onOpenLanding ? (
+          {onOpenLanding && (
             <button
               type="button"
               onClick={() => run(onOpenLanding)}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-sky-700 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/60 transition-colors"
             >
               Trang sản phẩm
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => run(() => onOpenPanel('tools'))}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              Tiện ích nhỏ
             </button>
           )}
 

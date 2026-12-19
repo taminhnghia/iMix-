@@ -45,6 +45,7 @@ import {
   Star,
   Sun,
   Tag,
+  Timer,
   Volume2,
   VolumeX,
   X,
@@ -98,6 +99,20 @@ import {
   evaluateOmniboxInstant,
   fetchOmniboxSuggestions,
 } from './lib/smartOmnibox';
+import { matchSlashCommands, type SlashCommandId } from './lib/slashCommands';
+import {
+  applyLocalBackupExtras,
+  buildBrowserBackupPayload,
+  getLocalZapperRuleCount,
+  triggerBackupDownload,
+  type ImixBrowserBackup,
+} from './lib/browserBackup';
+import {
+  formatClockMMSS,
+  playPomodoroChime,
+  POMODORO_PRESETS,
+  type PomodoroPresetId,
+} from './components/PomodoroModal';
 import { useCloudSync } from './hooks/useCloudSync';
 import { WebViewport } from './components/WebViewport';
 import { SidePanels } from './components/SidePanels';
@@ -280,6 +295,12 @@ const SendTabPopover = lazy(() =>
 );
 const ListenQueueBar = lazy(() =>
   import('./components/ListenQueueBar').then((m) => ({ default: m.ListenQueueBar }))
+);
+const PomodoroModal = lazy(() =>
+  import('./components/PomodoroModal').then((m) => ({ default: m.PomodoroModal }))
+);
+const BackupRestoreModal = lazy(() =>
+  import('./components/BackupRestoreModal').then((m) => ({ default: m.BackupRestoreModal }))
 );
 import {
   type BrowserProfile,
@@ -526,6 +547,15 @@ export default function App() {
   const [mobileTabSwitcherOpen, setMobileTabSwitcherOpen] = useState(false);
   const tabStripRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [bookmarkBarMode, setBookmarkBarMode] = useState<'newtab' | 'always' | 'hidden'>(() => {
+    try {
+      const saved = localStorage.getItem('imix_bookmark_bar_mode_v1');
+      if (saved === 'newtab' || saved === 'always' || saved === 'hidden') return saved;
+    } catch {
+      // ignore
+    }
+    return 'newtab';
+  });
   const [windowLabelOpen, setWindowLabelOpen] = useState(false);
   const [windowLabel, setWindowLabel] = useState<string>(() => {
     try {
@@ -637,6 +667,25 @@ export default function App() {
 
   const [addressInput, setAddressInput] = useState('');
   const [omniboxFocused, setOmniboxFocused] = useState(false);
+  const [slashActiveIdx, setSlashActiveIdx] = useState(0);
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [pomodoroOpen, setPomodoroOpen] = useState(false);
+  const [pomodoroPhase, setPomodoroPhase] = useState<'focus' | 'break'>('focus');
+  const [pomodoroPreset, setPomodoroPreset] = useState<PomodoroPresetId>('25_5');
+  const [pomodoroSecondsLeft, setPomodoroSecondsLeft] = useState(25 * 60);
+  const [pomodoroRunning, setPomodoroRunning] = useState(false);
+  const [pomodoroHideDistractions, setPomodoroHideDistractions] = useState(true);
+  const [pomodoroCompletedToday, setPomodoroCompletedToday] = useState<number>(() => {
+    try {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const raw = localStorage.getItem('imix_pomodoro_today_v1');
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw) as { date?: string; count?: number };
+      return parsed.date === todayKey && typeof parsed.count === 'number' ? parsed.count : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [sidePanel, setSidePanel] = useState<SidePanelMode>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
@@ -4144,6 +4193,25 @@ export default function App() {
       } else if (mod && !e.shiftKey && key === 'd') {
         e.preventDefault();
         toggleCurrentBookmark();
+      } else if (mod && e.shiftKey && key === 'b') {
+        e.preventDefault();
+        setBookmarkBarMode((prev) => {
+          const next = prev === 'always' ? 'newtab' : 'always';
+          try {
+            localStorage.setItem('imix_bookmark_bar_mode_v1', next);
+          } catch {
+            // ignore
+          }
+          if (!settings.showBookmarkBar) {
+            void cloud.updateSettings({ showBookmarkBar: true });
+          }
+          showQuickToast(
+            next === 'always'
+              ? 'Thanh Dấu trang: Luôn hiện (Ctrl+Shift+B để thu gọn)'
+              : 'Thanh Dấu trang: Tự ẩn khi xem web, chỉ hiện ở Tab mới'
+          );
+          return next;
+        });
       } else if (mod && !e.shiftKey && key === 'h') {
         e.preventDefault();
         setSidePanel((cur) => (cur === 'history' ? null : 'history'));
@@ -4213,6 +4281,8 @@ export default function App() {
           setTabPackOpen(false);
           setIncomingTabPack(null);
         } else if (quickQr) setQuickQr(null);
+        else if (pomodoroOpen) setPomodoroOpen(false);
+        else if (backupModalOpen) setBackupModalOpen(false);
         else if (pageToolsOpen) setPageToolsOpen(false);
         else if (dropShelfOpen) setDropShelfOpen(false);
         else if (littlePreviewUrl) setLittlePreviewUrl(null);
@@ -4251,6 +4321,8 @@ export default function App() {
     tempMailOpen,
     tabPackOpen,
     quickQr,
+    pomodoroOpen,
+    backupModalOpen,
     pageToolsOpen,
     dropShelfOpen,
     littlePreviewUrl,
@@ -4268,6 +4340,9 @@ export default function App() {
     tabContextMenu,
     activeTab.id,
     activeTab.pageContent,
+    settings.showBookmarkBar,
+    cloud,
+    showQuickToast,
   ]);
 
   // Smart Omnibox Instant Answer (Calculator, Currency, Unit Converter)
@@ -4527,8 +4602,235 @@ export default function App() {
     [readExternalClipboardText, insertTextIntoOmnibox]
   );
 
+  // Pomodoro Focus Timer 1s Countdown Ticker
+  useEffect(() => {
+    if (!pomodoroRunning) return;
+    const id = window.setInterval(() => {
+      setPomodoroSecondsLeft((prev) => {
+        if (prev > 1) return prev - 1;
+        setPomodoroRunning(false);
+        playPomodoroChime();
+        if (pomodoroPhase === 'focus') {
+          setPomodoroCompletedToday((c) => {
+            const next = c + 1;
+            try {
+              localStorage.setItem(
+                'imix_pomodoro_today_v1',
+                JSON.stringify({ date: new Date().toISOString().slice(0, 10), count: next })
+              );
+            } catch {
+              // ignore storage errors
+            }
+            return next;
+          });
+          setPomodoroPhase('break');
+          showQuickToast('Hoàn thành 1 phiên tập trung! Hãy nghỉ ngơi vài phút nhé.');
+          return POMODORO_PRESETS[pomodoroPreset].breakMin * 60;
+        }
+        setPomodoroPhase('focus');
+        showQuickToast('Hết giờ nghỉ ngắn — sẵn sàng cho phiên tập trung tiếp theo!');
+        return POMODORO_PRESETS[pomodoroPreset].focusMin * 60;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [pomodoroRunning, pomodoroPhase, pomodoroPreset, showQuickToast]);
+
+  const handleExportBrowserBackup = useCallback(() => {
+    const payload = buildBrowserBackupPayload({
+      bookmarks: cloud.bookmarks,
+      flashcards,
+      notes,
+      autofillProfiles,
+      settings,
+    });
+    triggerBackupDownload(payload);
+    showQuickToast(
+      `Đã xuất sao lưu (${payload.bookmarks.length} dấu trang, ${payload.flashcards.length} flashcards, ${payload.notes.length} ghi chú)`
+    );
+  }, [cloud.bookmarks, flashcards, notes, autofillProfiles, settings, showQuickToast]);
+
+  const handleImportBrowserBackup = useCallback(
+    async (data: ImixBrowserBackup, mode: 'merge' | 'replace') => {
+      if (mode === 'replace') {
+        for (const existing of cloud.bookmarks) {
+          await cloud.removeBookmark(existing.id);
+        }
+        for (const bm of data.bookmarks) {
+          await cloud.addBookmark({
+            title: bm.title,
+            url: bm.url,
+            folder: bm.folder,
+            isPinned: false,
+          });
+        }
+        setFlashcards(data.flashcards);
+        saveFlashcards(data.flashcards);
+        setNotes(data.notes);
+        setAutofillProfiles(data.autofillProfiles);
+        saveAutofillProfiles(data.autofillProfiles);
+      } else {
+        const existingUrls = new Set(cloud.bookmarks.map((b) => b.url));
+        for (const bm of data.bookmarks) {
+          if (!existingUrls.has(bm.url)) {
+            await cloud.addBookmark({
+              title: bm.title,
+              url: bm.url,
+              folder: bm.folder,
+              isPinned: false,
+            });
+          }
+        }
+        setFlashcards((prev) => {
+          const seen = new Set(prev.map((c) => c.frontEn.toLowerCase()));
+          const merged = [
+            ...prev,
+            ...data.flashcards.filter((c) => !seen.has(c.frontEn.toLowerCase())),
+          ].slice(0, 1000);
+          saveFlashcards(merged);
+          return merged;
+        });
+        setNotes((prev) => {
+          const seen = new Set(prev.map((n) => n.id));
+          return [...prev, ...data.notes.filter((n) => !seen.has(n.id))].slice(0, 500);
+        });
+        setAutofillProfiles((prev) => {
+          const seen = new Set(prev.map((p) => p.label.toLowerCase()));
+          const merged = [
+            ...prev,
+            ...data.autofillProfiles.filter((p) => !seen.has(p.label.toLowerCase())),
+          ].slice(0, 100);
+          saveAutofillProfiles(merged);
+          return merged;
+        });
+      }
+
+      applyLocalBackupExtras(data.zapperRules, data.quickTasks, mode);
+      showQuickToast(
+        mode === 'replace'
+          ? 'Đã ghi đè và khôi phục toàn bộ cấu hình iMix Browser!'
+          : 'Đã gộp dữ liệu sao lưu vào trình duyệt thành công!'
+      );
+    },
+    [cloud, showQuickToast]
+  );
+
+  const matchedSlashCommands = useMemo(
+    () => (omniboxFocused ? matchSlashCommands(addressInput) : []),
+    [omniboxFocused, addressInput]
+  );
+
+  const executeSlashCommand = useCallback(
+    (cmdId: SlashCommandId) => {
+      setOmniboxFocused(false);
+      setSlashActiveIdx(0);
+      setAddressInput(
+        activeTab.url.startsWith('imix://') ||
+          activeTab.url.startsWith('kairo://') ||
+          activeTab.url.startsWith('veloce://')
+          ? ''
+          : activeTab.url
+      );
+      omniboxRef.current?.blur();
+
+      switch (cmdId) {
+        case 'ai':
+          void handleOpenAiDigest('digest');
+          break;
+        case 'vocab':
+          void handleOpenAiDigest('vocab');
+          break;
+        case 'offline':
+          if (/^https?:\/\//i.test(activeTab.url)) {
+            void handleSaveCurrentPageOffline();
+          } else {
+            setOfflineVaultOpen(true);
+          }
+          break;
+        case 'zapper':
+          handleToggleElementZapper();
+          break;
+        case 'note':
+          setSidePanel('notes');
+          break;
+        case 'listen':
+          void handleAddCurrentPageToListenQueue();
+          break;
+        case 'send':
+          setSendTabOpen(true);
+          break;
+        case 'pomodoro':
+          setPomodoroOpen(true);
+          break;
+        case 'backup':
+          setBackupModalOpen(true);
+          break;
+        case 'split':
+          handleToggleSplitView();
+          break;
+        case 'vertical':
+          void cloud.updateSettings({
+            tabLayout: settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical',
+          });
+          showQuickToast(
+            settings.tabLayout === 'vertical' ? 'Đã chuyển sang Tab ngang' : 'Đã chuyển sang Tab dọc'
+          );
+          break;
+        case 'compact': {
+          const next = settings.density === 'compact' ? 'comfortable' : 'compact';
+          void cloud.updateSettings({ density: next });
+          showQuickToast(
+            next === 'compact' ? 'Đã bật Giao diện siêu gọn' : 'Đã chuyển về Giao diện tiêu chuẩn'
+          );
+          break;
+        }
+        case 'focus':
+          setFocusMode((v) => !v);
+          break;
+        case 'incognito':
+          createNewTab(true);
+          break;
+        case 'pdf':
+          handlePrintActivePage();
+          break;
+      }
+    },
+    [
+      activeTab.url,
+      cloud,
+      createNewTab,
+      handleAddCurrentPageToListenQueue,
+      handleOpenAiDigest,
+      handlePrintActivePage,
+      handleSaveCurrentPageOffline,
+      handleToggleElementZapper,
+      handleToggleSplitView,
+      settings.density,
+      settings.tabLayout,
+      showQuickToast,
+    ]
+  );
+
   const handleOmniboxKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (matchedSlashCommands.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSlashActiveIdx((idx) => (idx + 1) % matchedSlashCommands.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSlashActiveIdx((idx) => (idx - 1 + matchedSlashCommands.length) % matchedSlashCommands.length);
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const chosen = matchedSlashCommands[slashActiveIdx] || matchedSlashCommands[0];
+          if (chosen) executeSlashCommand(chosen.id);
+          return;
+        }
+      }
+
       const key = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || key !== 'v') return;
@@ -4553,13 +4855,27 @@ export default function App() {
         }, 35);
       }
     },
-    [readExternalClipboardText, insertTextIntoOmnibox]
+    [
+      matchedSlashCommands,
+      slashActiveIdx,
+      executeSlashCommand,
+      readExternalClipboardText,
+      insertTextIntoOmnibox,
+    ]
   );
 
   const handleAddressSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = addressInput.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
     if (!clean) return;
+    if (clean.startsWith('/')) {
+      const matches = matchSlashCommands(clean);
+      const chosen = matches[slashActiveIdx] || matches[0];
+      if (chosen) {
+        executeSlashCommand(chosen.id);
+        return;
+      }
+    }
     setOmniboxFocused(false);
     void navigateTab(activeTab.id, clean);
     omniboxRef.current?.blur();
@@ -4621,63 +4937,44 @@ export default function App() {
       {/* 1. SLEEK FRAMELESS HORIZONTAL TAB BAR (Desktop >= md; Mobile uses Chrome-style Tab Switcher) */}
       {!focusMode && settings.tabLayout === 'horizontal' && (
         <header
-          className={`hidden md:flex h-10 ${isMacDesktop ? 'pl-20 pr-2.5' : isDesktopApp ? 'pl-2.5 pr-0' : 'px-2.5'} items-center gap-1.5 border-b ${
+          className={`hidden md:flex ${
+            settings.density === 'compact' ? 'h-8.5' : 'h-10'
+          } ${isMacDesktop ? 'pl-20 pr-2.5' : isDesktopApp ? 'pl-2.5 pr-0' : 'px-2.5'} items-center gap-1.5 border-b ${
             isDesktopApp ? 'app-drag' : ''
           } ${chromeTopClass}`}
         >
-          {/* iMix Brand, Taskbar Window Label & Workspace Switcher */}
-          <div className="flex items-center gap-2 shrink-0 pr-2 border-r border-slate-300/60 dark:border-slate-800 app-no-drag">
+          {/* Compact Brand Mark & Single Unified Workspace + Window Hub Button */}
+          <div className="flex items-center gap-1.5 shrink-0 pr-2 border-r border-slate-300/60 dark:border-slate-800 app-no-drag">
             <button
               type="button"
               onClick={handleOpenLanding}
-              title="Trang giới thiệu & Tải bộ cài iMix Browser"
-              className="flex items-center gap-1.5 pl-0.5 pr-1 py-0.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+              title={`${BRAND_NAME} Browser — Trang giới thiệu & Tải bộ cài`}
+              className="p-1 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
             >
               <ImixLogo className="w-5 h-5" />
-              <span className="font-display text-xs font-bold tracking-tight whitespace-nowrap">
-                {BRAND_NAME}
-              </span>
             </button>
 
-            {/* Clickable Taskbar Window Annotation Tag */}
-            <button
-              type="button"
-              onClick={() => setWindowLabelOpen((v) => !v)}
-              title={
-                windowLabel
-                  ? `Chú thích cửa sổ trên Taskbar: ${windowLabel} (Bấm để sửa)`
-                  : 'Gắn chú thích cho cửa sổ này để dễ phân biệt trên thanh Taskbar'
-              }
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap max-w-[140px] ${
-                windowLabel
-                  ? `${getProfileColorClass(windowLabelColor)} text-white`
-                  : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Tag className="w-3 h-3 shrink-0" />
-              <span className="truncate">{windowLabel || 'Ghi chú'}</span>
-            </button>
-
-            <div
-              title="Mỗi không gian tách riêng cookie & tài khoản đăng nhập (Multi-Account Container)"
-              className="hidden lg:flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-200/75 dark:bg-slate-900"
-            >
-              {WORKSPACES.map((ws) => (
+            {(() => {
+              const activeWs = WORKSPACES.find((w) => w.id === workspaceId) || WORKSPACES[0];
+              const displayLabel = windowLabel || activeWs.label;
+              return (
                 <button
-                  key={ws.id}
                   type="button"
-                  onClick={() => switchWorkspace(ws.id)}
-                  title={`${ws.label} — Tách riêng cookie & tài khoản đăng nhập`}
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
-                    workspaceId === ws.id
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  onClick={() => setWindowLabelOpen((v) => !v)}
+                  title={`Không gian: ${activeWs.label}${windowLabel ? ` · Nhãn: ${windowLabel}` : ''} (Bấm để đổi không gian hoặc gắn chú thích cửa sổ)`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap max-w-[140px] ${
+                    windowLabel
+                      ? `${getProfileColorClass(windowLabelColor)} text-white shadow-2xs`
+                      : windowLabelOpen
+                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                      : 'bg-slate-200/75 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {ws.label}
+                  <span className="truncate">{displayLabel}</span>
+                  <ChevronDown className="w-3 h-3 shrink-0 opacity-70" />
                 </button>
-              ))}
-            </div>
+              );
+            })()}
           </div>
 
           {/* Horizontal Tab Strip with Smooth Shrinking, Horizontal Wheel Scroll & Pinned New Tab Button */}
@@ -4805,7 +5102,9 @@ export default function App() {
                           });
                         }}
                         data-active-tab={isActive ? 'true' : undefined}
-                        className={`group app-no-drag h-8.5 px-2.5 rounded-t-xl flex items-center gap-1.5 text-xs cursor-pointer transition-colors ${
+                        className={`group app-no-drag ${
+                          settings.density === 'compact' ? 'h-7.5' : 'h-8.5'
+                        } px-2.5 rounded-t-xl flex items-center gap-1.5 text-xs cursor-pointer transition-colors ${
                           tab.isPinned
                             ? 'w-10 shrink-0 justify-center px-1.5'
                             : 'flex-1 basis-[155px] min-w-[96px] max-w-[205px] shrink'
@@ -4904,7 +5203,7 @@ export default function App() {
 
             </div>
 
-            {/* Always-Visible Pinned New Tab & Quick Tab Tools (Never pushed off-screen or overlapped!) */}
+            {/* Minimal Pinned Tab Controls: Only New Tab (+) & Unified Tab Manager (▾) */}
             <div className="flex items-center gap-0.5 pl-1 shrink-0 app-no-drag">
               <button
                 type="button"
@@ -4918,84 +5217,44 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setTabSearchOpen((v) => !v)}
-                title="Tìm kiếm tab thông minh (Ctrl+Shift+A)"
-                className={`p-1.5 rounded-lg transition-colors shrink-0 ${
-                  tabSearchOpen
+                title="Quản lý & tìm kiếm tab, Tab dọc, gom tab, mở lại tab vừa đóng (Ctrl+Shift+A)"
+                className={`relative p-1.5 rounded-lg transition-colors shrink-0 inline-flex items-center gap-1 ${
+                  tabSearchOpen || duplicateTabCount > 0
                     ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/80 dark:hover:bg-slate-800'
                 }`}
               >
                 <ChevronDown className="w-3.5 h-3.5" />
+                {duplicateTabCount > 0 && (
+                  <span className="text-[10px] font-bold tabular-nums">{duplicateTabCount}</span>
+                )}
               </button>
-
-              <button
-                type="button"
-                onClick={() => cloud.updateSettings({ tabLayout: 'vertical' })}
-                title="Chuyển sang thanh Tab dọc bên trái (Kiểu Arc / Edge)"
-                className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors shrink-0"
-              >
-                <PanelLeft className="w-3.5 h-3.5" />
-              </button>
-
-              {workspaceTabs.filter((t) => t.url.startsWith('http')).length >= 2 && (
-                <button
-                  type="button"
-                  onClick={autoGroupTabsByDomain}
-                  title="Tự động gom các tab theo tên miền"
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
-                >
-                  <FolderKanban className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              {duplicateTabCount > 0 && (
-                <button
-                  type="button"
-                  onClick={cleanDuplicateTabs}
-                  title={`Gộp & đóng ${duplicateTabCount} tab bị mở trùng`}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 transition-colors shrink-0 whitespace-nowrap"
-                >
-                  <Layers className="w-3 h-3" />
-                  Dọn {duplicateTabCount}
-                </button>
-              )}
-
-              {closedTabs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={reopenClosedTab}
-                  title={`Mở lại tab vừa đóng: ${closedTabs[0].title} (Ctrl+Shift+T)`}
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Right Incognito & Native Frameless Window Controls (Clear divider so tabs never collide) */}
-          <div className="flex items-center gap-1.5 shrink-0 app-no-drag h-full pl-2 border-l border-slate-300/60 dark:border-slate-800">
+          {/* Right Compact Incognito & Native Frameless Window Controls */}
+          <div className="flex items-center gap-1 shrink-0 app-no-drag h-full pl-1.5 border-l border-slate-300/60 dark:border-slate-800">
             {incognitoCount > 0 && (
               <button
                 type="button"
                 onClick={wipeIncognitoTabs}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-violet-600/20 text-violet-300 hover:bg-violet-600/30 transition-colors whitespace-nowrap"
+                title={`Đóng & xóa sạch ${incognitoCount} tab ẩn danh`}
+                className="px-2 py-1 rounded-lg text-[11px] font-medium bg-violet-600/20 text-violet-600 dark:text-violet-300 hover:bg-violet-600/30 transition-colors whitespace-nowrap tabular-nums"
               >
-                Xóa {incognitoCount} ẩn danh
+                Xóa {incognitoCount}
               </button>
             )}
             <button
               type="button"
               onClick={() => createNewTab(true)}
               title="Mở tab Ẩn danh mới (Alt+Shift+N)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`p-1.5 rounded-lg transition-colors shrink-0 ${
                 isIncognitoActive
                   ? 'bg-violet-600 text-white hover:bg-violet-500'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
               }`}
             >
               <EyeOff className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Ẩn danh</span>
             </button>
 
             {isDesktopApp && !isMacDesktop && (
@@ -5034,7 +5293,7 @@ export default function App() {
       {!focusMode && (
         <div
           className={`relative px-2.5 ${
-            settings.density === 'compact' ? 'py-1' : 'py-1.5'
+            settings.density === 'compact' ? 'py-0.5' : 'py-1 md:py-1.5'
           } border-b items-center gap-2 ${
             isNewTabActive ? 'hidden md:flex' : 'flex pt-safe'
           } ${toolbarClass}`}
@@ -5081,7 +5340,9 @@ export default function App() {
           <div className="relative flex-1 min-w-0">
             <form onSubmit={handleAddressSubmit}>
               <div
-                className={`h-8.5 rounded-full px-3.5 flex items-center gap-2 border transition-all ring-2 ring-transparent ${accent.ring} ${
+                className={`${
+                  settings.density === 'compact' ? 'h-7.5' : 'h-8 md:h-8.5'
+                } rounded-full px-3.5 flex items-center gap-2 border transition-all ring-2 ring-transparent ${accent.ring} ${
                   isIncognitoActive
                     ? 'bg-[#13111C] border-violet-400/25 text-white'
                     : 'bg-slate-100/95 dark:bg-slate-950/90 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-900 dark:text-white'
@@ -5114,7 +5375,10 @@ export default function App() {
                     }
                   }}
                   onBlur={() => window.setTimeout(() => setOmniboxFocused(false), 160)}
-                  onChange={(e) => setAddressInput(e.target.value)}
+                  onChange={(e) => {
+                    setAddressInput(e.target.value);
+                    setSlashActiveIdx(0);
+                  }}
                   onPaste={handleOmniboxPaste}
                   onKeyDown={handleOmniboxKeyDown}
                   onContextMenu={(e) => {
@@ -5126,7 +5390,7 @@ export default function App() {
                   placeholder={
                     isIncognitoActive
                       ? 'Duyệt ẩn danh không lưu dấu vết...'
-                      : 'Nhập hoặc dán địa chỉ web (Ctrl+V) hoặc tìm kiếm...'
+                      : 'Nhập địa chỉ web, tìm kiếm hoặc gõ / để chạy lệnh nhanh...'
                   }
                   className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm focus:outline-none placeholder:text-slate-400 select-text app-no-drag"
                 />
@@ -5211,15 +5475,21 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setSidePanel(sidePanel === 'shield' ? null : 'shield')}
-                    title="Lá chắn chặn quảng cáo thông minh"
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors tabular-nums ${
+                    title={
+                      activeTab.adsBlockedCount > 0
+                        ? `Lá chắn chặn quảng cáo: đã chặn ${activeTab.adsBlockedCount} phần tử`
+                        : 'Lá chắn chặn quảng cáo thông minh'
+                    }
+                    className={`inline-flex items-center gap-1 p-1 rounded-md text-[11px] font-medium transition-colors tabular-nums ${
                       settings.adBlockLevel === 'off'
                         ? 'text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800'
-                        : 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20'
+                        : activeTab.adsBlockedCount > 0
+                        ? 'px-1.5 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20'
+                        : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
                     }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>{activeTab.adsBlockedCount}</span>
+                    {activeTab.adsBlockedCount > 0 && <span>{activeTab.adsBlockedCount}</span>}
                   </button>
                 </div>
               </div>
@@ -5283,12 +5553,51 @@ export default function App() {
               </div>
             )}
 
-            {/* Smart Omnibox Autocomplete Dropdown (Instant Math/Currency + Bookmarks/History + Live Search Suggest) */}
+            {/* Smart Omnibox Autocomplete Dropdown (Slash Commands + Instant Math/Currency + Bookmarks/History + Live Search Suggest) */}
             {omniboxFocused &&
-              (omniboxInstantAnswer ||
+              (matchedSlashCommands.length > 0 ||
+                omniboxInstantAnswer ||
                 omniboxSuggestions.length > 0 ||
                 liveSearchSuggestions.length > 0) && (
                 <div className="absolute left-0 right-0 top-10.5 z-40 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl py-1.5 overflow-hidden">
+                  {matchedSlashCommands.length > 0 && (
+                    <div className="border-b border-slate-100 dark:border-slate-800 pb-1 mb-1">
+                      <div className="px-3 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        <span>Lệnh nhanh Omnibox</span>
+                        <span className="font-mono">↑ ↓ · Enter</span>
+                      </div>
+                      {matchedSlashCommands.map((cmd, idx) => (
+                        <button
+                          key={cmd.id}
+                          type="button"
+                          onMouseEnter={() => setSlashActiveIdx(idx)}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            executeSlashCommand(cmd.id);
+                          }}
+                          className={`w-full px-3 py-2 flex items-center justify-between gap-3 text-left transition-colors ${
+                            idx === slashActiveIdx
+                              ? 'bg-sky-500/12 text-sky-900 dark:text-sky-100'
+                              : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-sky-600 text-white font-mono text-[11px] font-semibold shrink-0">
+                              {cmd.command}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold truncate">{cmd.label}</p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                {cmd.description}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">Chạy</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {omniboxInstantAnswer && (
                     <button
                       type="button"
@@ -5373,29 +5682,49 @@ export default function App() {
               )}
           </div>
 
-          {/* Streamlined Fast-Browsing Right Actions (Priority Lite Mode + Essential Controls Only) */}
+          {/* Streamlined Compact Right Controls (Icon-first so Omnibox stays spacious) */}
           <div className="flex items-center gap-1 shrink-0 app-no-drag">
-            {/* Priority 1-Click Lite Mode Toggle (Desktop >= md) */}
+            {/* Compact Pomodoro Countdown Badge — appears ONLY when active or mid-session */}
+            {(pomodoroRunning ||
+              pomodoroPhase === 'break' ||
+              pomodoroSecondsLeft < POMODORO_PRESETS[pomodoroPreset].focusMin * 60) && (
+              <button
+                type="button"
+                onClick={() => setPomodoroOpen((v) => !v)}
+                title="Đồng hồ tập trung Pomodoro — Bấm để điều khiển"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-mono font-semibold tabular-nums transition-colors ${
+                  pomodoroPhase === 'focus'
+                    ? pomodoroRunning
+                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25'
+                      : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25'
+                }`}
+              >
+                <Timer className="w-3.5 h-3.5 shrink-0" />
+                <span>{formatClockMMSS(pomodoroSecondsLeft)}</span>
+              </button>
+            )}
+
+            {/* Compact 1-Click Lite Mode Toggle */}
             <button
               type="button"
               onClick={handleToggleLiteMode}
               title={
                 settings.liteMode
-                  ? 'Đang bật Chế độ Siêu nhẹ (Ngủ đông tab nền & tối ưu RAM) — Bấm để tắt'
-                  : 'Bật Chế độ Siêu nhẹ — Ngủ đông tab nền, giảm tải RAM & duyệt web nhanh gọn'
+                  ? 'Chế độ Siêu nhẹ: ĐANG BẬT (Ngủ đông tab nền & tối ưu RAM) — Bấm để tắt'
+                  : 'Bật Chế độ Siêu nhẹ — Ngủ đông tab nền & tối ưu tốc độ'
               }
-              className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap border ${
+              className={`hidden md:inline-flex items-center justify-center p-1.5 rounded-full transition-colors ${
                 settings.liteMode
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
-                  : 'bg-slate-100/90 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <Zap
-                className={`w-3.5 h-3.5 ${
-                  settings.liteMode ? 'text-emerald-500 fill-emerald-500' : 'text-amber-500'
+                className={`w-4 h-4 ${
+                  settings.liteMode ? 'text-emerald-500 fill-emerald-500' : ''
                 }`}
               />
-              <span className="hidden sm:inline">Siêu nhẹ</span>
             </button>
 
             <button
@@ -5414,7 +5743,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setPageToolsOpen((v) => !v)}
-              title="Công cụ duyệt nhanh (Chụp màn hình · Chế độ đọc · Tải Video · Mã QR · Đốt trang)"
+              title="Tiện ích nhanh (Tóm tắt AI · Lưu Offline · Xóa quảng cáo thừa · Nghe bài · Gửi tab · QR)"
               className={`relative p-1.5 rounded-full transition-colors inline-flex items-center gap-1 ${
                 pageToolsOpen || Boolean(autoRefreshMap[activeTab.id]?.intervalSec)
                   ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 px-2'
@@ -5455,29 +5784,26 @@ export default function App() {
 
             <InstallAppButton />
 
-            {/* Compact Profile Switcher */}
+            {/* Clean Circular Avatar Profile Switcher */}
             <button
               type="button"
               onClick={() => {
                 setMenuOpen(false);
                 setProfileHubOpen((v) => !v);
               }}
-              title={`Hồ sơ: ${activeProfile.name}${cloud.user?.email ? ` (${cloud.user.email})` : ''}`}
-              className={`ml-0.5 inline-flex items-center gap-1.5 p-0.5 xl:pr-2.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 border ${
+              title={`Hồ sơ: ${demoMode ? 'Demo' : activeProfile.name}${cloud.user?.email ? ` (${cloud.user.email})` : ''}`}
+              className={`ml-0.5 p-0.5 rounded-full transition-all shrink-0 ring-2 ${
                 profileHubOpen
-                  ? 'border-sky-500/50 bg-sky-500/10 text-sky-700 dark:text-sky-300'
-                  : 'border-slate-200/80 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                  ? 'ring-sky-500'
+                  : 'ring-transparent hover:ring-slate-300 dark:hover:ring-slate-700'
               }`}
             >
               <img
                 src={cloud.user?.photoURL || IMIX_AVATAR_URL}
                 alt={activeProfile.name || getInitials(activeProfile.name)}
                 referrerPolicy="no-referrer"
-                className="w-6 h-6 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+                className="w-6.5 h-6.5 rounded-full object-cover"
               />
-              <span className="hidden xl:inline max-w-20 truncate">
-                {demoMode ? 'Demo' : activeProfile.name}
-              </span>
             </button>
 
             {/* Chrome-style Unified Overflow Menu (⋮) */}
@@ -5507,8 +5833,14 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. UPGRADED BOOKMARK BAR: DRAG-AND-DROP REORDER + FOLDER DROPDOWNS + QUICK INLINE EDIT & 1-CLICK DELETE (Desktop >= md) */}
-      {!focusMode && !demoMode && settings.showBookmarkBar && !isIncognitoActive && cloud.bookmarks.length > 0 && (() => {
+      {/* 3. UPGRADED BOOKMARK BAR: CHROME-STYLE AUTO-HIDE ON WEBPAGES + DRAG-DROP + 1-CLICK EDIT/DELETE (Ctrl+Shift+B) */}
+      {!focusMode &&
+        !demoMode &&
+        settings.showBookmarkBar &&
+        bookmarkBarMode !== 'hidden' &&
+        (bookmarkBarMode === 'always' || isNewTabActive) &&
+        !isIncognitoActive &&
+        cloud.bookmarks.length > 0 && (() => {
         const defaultFolders = new Set(['', 'Lối tắt', 'Chung', 'Trang chủ']);
         const topLevelBookmarks = cloud.bookmarks.filter((b) => defaultFolders.has((b.folder || '').trim()));
         const folderGroups = new Map<string, typeof cloud.bookmarks>();
@@ -5521,7 +5853,11 @@ export default function App() {
           }
         }
         return (
-          <div className="hidden md:flex relative px-3 py-1 bg-slate-50 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 items-center gap-1 overflow-x-auto no-scrollbar text-xs">
+          <div
+            className={`hidden md:flex relative px-3 ${
+              settings.density === 'compact' ? 'py-0.5' : 'py-1'
+            } bg-slate-50 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 items-center gap-1 overflow-x-auto no-scrollbar text-xs`}
+          >
             {/* Custom Folder Dropdown Pills */}
             {Array.from(folderGroups.entries()).map(([folderName, items]) => {
               const isOpen = openBookmarkFolder === folderName;
@@ -6041,6 +6377,9 @@ export default function App() {
                         profileInitials={activeProfile.avatarText || getInitials(activeProfile.name)}
                         onSyncDesktopTab={syncDesktopTabMeta}
                         onLittlePreview={setLittlePreviewUrl}
+                        pomodoroFocusActive={
+                          pomodoroRunning && pomodoroPhase === 'focus' && pomodoroHideDistractions
+                        }
                         onTextSelected={setSmartSelection}
                         onOpenQr={(value, title) => setQuickQr({ value, title })}
                         onPinToDropShelf={handlePinTextToDropShelf}
@@ -6128,6 +6467,9 @@ export default function App() {
                 profileInitials={activeProfile.avatarText || getInitials(activeProfile.name)}
                 onSyncDesktopTab={syncDesktopTabMeta}
                 onLittlePreview={setLittlePreviewUrl}
+                pomodoroFocusActive={
+                  pomodoroRunning && pomodoroPhase === 'focus' && pomodoroHideDistractions
+                }
                 onTextSelected={setSmartSelection}
                 onOpenQr={(value, title) => setQuickQr({ value, title })}
                 onPinToDropShelf={handlePinTextToDropShelf}
@@ -6841,12 +7183,14 @@ export default function App() {
         onTriggerLock={handleTriggerLock}
       />
 
-      {/* Chrome 2026 Grouped Card Browser Menu (⋮) with Nested "Công cụ khác" Submenu */}
+      {/* Streamlined 2-Section Browser Menu (⋮) with Compact Chrome & Bookmark Bar Controls */}
       <BrowserMenuPopover
         open={menuOpen}
         zoomPercent={zoomPercent}
         darkWeb={darkWeb}
         liteMode={Boolean(settings.liteMode)}
+        compactChrome={settings.density === 'compact'}
+        bookmarkBarMode={settings.showBookmarkBar ? bookmarkBarMode : 'hidden'}
         verticalTabs={settings.tabLayout === 'vertical'}
         miniAppRailVisible={miniAppRailVisible}
         hasUnreadReadLater={readLater.some((r) => !r.isRead)}
@@ -6877,6 +7221,38 @@ export default function App() {
         onToggleFind={() => setFindOpen((v) => !v)}
         onToggleFocusMode={() => setFocusMode((v) => !v)}
         onToggleLiteMode={handleToggleLiteMode}
+        onToggleCompactChrome={() => {
+          const next = settings.density === 'compact' ? 'comfortable' : 'compact';
+          void cloud.updateSettings({ density: next });
+          showQuickToast(
+            next === 'compact'
+              ? 'Đã bật Giao diện siêu gọn — tối đa không gian đọc web'
+              : 'Đã chuyển về Giao diện tiêu chuẩn'
+          );
+        }}
+        onCycleBookmarkBarMode={() => {
+          const currentEffective = settings.showBookmarkBar ? bookmarkBarMode : 'hidden';
+          const next: 'newtab' | 'always' | 'hidden' =
+            currentEffective === 'newtab'
+              ? 'always'
+              : currentEffective === 'always'
+              ? 'hidden'
+              : 'newtab';
+          setBookmarkBarMode(next);
+          try {
+            localStorage.setItem('imix_bookmark_bar_mode_v1', next);
+          } catch {
+            // ignore
+          }
+          void cloud.updateSettings({ showBookmarkBar: next !== 'hidden' });
+          showQuickToast(
+            next === 'always'
+              ? 'Thanh Dấu trang: Luôn hiện'
+              : next === 'newtab'
+              ? 'Thanh Dấu trang: Chỉ hiện ở Tab mới (tự ẩn khi duyệt web)'
+              : 'Thanh Dấu trang: Đã ẩn (nhấn Ctrl+Shift+B để mở lại)'
+          );
+        }}
         onToggleVerticalTabs={() =>
           cloud.updateSettings({
             tabLayout: settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical',
@@ -6906,17 +7282,26 @@ export default function App() {
           setIncomingTabPack(null);
           setTabPackOpen(true);
         }}
+        onOpenPomodoro={() => setPomodoroOpen(true)}
+        onOpenBackup={() => setBackupModalOpen(true)}
         onOpenLanding={handleOpenLanding}
         windowLabel={windowLabel}
         onTriggerLock={handleTriggerLock}
       />
 
-      {/* Taskbar Window Annotation & Multi-Window Popover */}
+      {/* Unified Workspace Switcher & Taskbar Window Annotation Popover */}
       <WindowLabelPopover
         open={windowLabelOpen}
         label={windowLabel}
         color={windowLabelColor}
         isDesktop={isElectronDesktop()}
+        workspaceId={workspaceId}
+        workspaceTabCounts={{
+          personal: tabs.filter((t) => t.workspaceId === 'personal').length,
+          work: tabs.filter((t) => t.workspaceId === 'work').length,
+          research: tabs.filter((t) => t.workspaceId === 'research').length,
+        }}
+        onSwitchWorkspace={switchWorkspace}
         onClose={() => setWindowLabelOpen(false)}
         onSave={handleSaveWindowLabel}
         onOpenNewWindow={handleOpenNewWindow}
@@ -7049,6 +7434,9 @@ export default function App() {
           })
         }
         verticalTabs={settings.tabLayout === 'vertical'}
+        onOpenPomodoro={() => setPomodoroOpen(true)}
+        pomodoroRunning={pomodoroRunning}
+        onOpenBackup={() => setBackupModalOpen(true)}
       />
 
       {/* Eye-Care Blue-Light Warm Overlay (zero-interference pointer-events-none) */}
@@ -7194,12 +7582,22 @@ export default function App() {
         </div>
       )}
 
-      {/* Smart Tab Search Popover (Ctrl+Shift+A) */}
+      {/* Unified Smart Tab Search & Tab Organization Popover (Ctrl+Shift+A) */}
       <TabSearchPopover
         open={tabSearchOpen}
         tabs={tabs}
         activeTabId={activeTab.id}
         closedTabs={closedTabs}
+        tabLayout={settings.tabLayout}
+        canAutoGroup={workspaceTabs.filter((t) => t.url.startsWith('http')).length >= 2}
+        duplicateTabCount={duplicateTabCount}
+        onToggleTabLayout={() =>
+          cloud.updateSettings({
+            tabLayout: settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical',
+          })
+        }
+        onAutoGroupTabs={autoGroupTabsByDomain}
+        onCleanDuplicateTabs={cleanDuplicateTabs}
         onClose={() => setTabSearchOpen(false)}
         onSelectTab={(tabId) => {
           selectTab(tabId);
@@ -7434,6 +7832,52 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Compact Integrated Pomodoro Focus Timer */}
+      <PomodoroModal
+        open={pomodoroOpen}
+        phase={pomodoroPhase}
+        preset={pomodoroPreset}
+        secondsLeft={pomodoroSecondsLeft}
+        running={pomodoroRunning}
+        hideDistractions={pomodoroHideDistractions}
+        completedToday={pomodoroCompletedToday}
+        onClose={() => setPomodoroOpen(false)}
+        onToggleRun={() => setPomodoroRunning((r) => !r)}
+        onReset={() => {
+          setPomodoroRunning(false);
+          const cfg = POMODORO_PRESETS[pomodoroPreset];
+          setPomodoroSecondsLeft((pomodoroPhase === 'focus' ? cfg.focusMin : cfg.breakMin) * 60);
+        }}
+        onSwitchPhase={(nextPhase) => {
+          setPomodoroRunning(false);
+          setPomodoroPhase(nextPhase);
+          const cfg = POMODORO_PRESETS[pomodoroPreset];
+          setPomodoroSecondsLeft((nextPhase === 'focus' ? cfg.focusMin : cfg.breakMin) * 60);
+        }}
+        onSelectPreset={(nextPreset) => {
+          setPomodoroRunning(false);
+          setPomodoroPreset(nextPreset);
+          const cfg = POMODORO_PRESETS[nextPreset];
+          setPomodoroSecondsLeft((pomodoroPhase === 'focus' ? cfg.focusMin : cfg.breakMin) * 60);
+        }}
+        onToggleHideDistractions={() => setPomodoroHideDistractions((v) => !v)}
+      />
+
+      {/* 1-Click Full Browser Backup & Restore (.imix-backup.json) */}
+      <BackupRestoreModal
+        open={backupModalOpen}
+        counts={{
+          bookmarks: cloud.bookmarks.length,
+          flashcards: flashcards.length,
+          notes: notes.length,
+          autofillProfiles: autofillProfiles.length,
+          zapperRules: backupModalOpen ? getLocalZapperRuleCount() : 0,
+        }}
+        onClose={() => setBackupModalOpen(false)}
+        onExportBackup={handleExportBrowserBackup}
+        onImportBackup={handleImportBrowserBackup}
+      />
 
       <OfflineIndicator />
 
