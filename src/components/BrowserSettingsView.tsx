@@ -52,6 +52,7 @@ import { getDesktopBridge, type DesktopExtensionItem } from '../lib/desktopBridg
 import { ImixLogo, IMIX_AVATAR_URL, IMIX_OG_THUMBNAIL_URL, IMIX_DOMAIN } from './ImixLogo';
 import { useLatestImixRelease } from '../lib/releases';
 import { exportBookmarksToHtml } from '../lib/bookmarkImport';
+import { LanguageSwitcher, useLanguage } from '../contexts/LanguageContext';
 
 export type SettingsSectionId =
   | 'profiles'
@@ -113,67 +114,78 @@ interface BrowserSettingsViewProps {
 const SECTIONS: Array<{
   id: SettingsSectionId;
   label: string;
+  labelEn: string;
   keywords: string;
   icon: React.FC<{ className?: string }>;
 }> = [
   {
     id: 'profiles',
     label: 'Hồ sơ & Đồng bộ',
-    keywords: 'profile tai khoan google dang nhap sync dong bo thiet bi',
+    labelEn: 'Profiles & Sync',
+    keywords: 'profile tai khoan google dang nhap sync dong bo thiet bi account',
     icon: User,
   },
   {
     id: 'proxy',
     label: 'Proxy & IP riêng',
+    labelEn: 'Proxy & Dedicated IP',
     keywords: 'proxy ip socks5 http mmo ads multi account mang fake ip',
     icon: Network,
   },
   {
     id: 'routing',
     label: 'Định tuyến URL',
+    labelEn: 'URL Routing',
     keywords: 'routing auto url domain tu dong chuyen ho so rule luat',
     icon: Route,
   },
   {
     id: 'extensions',
     label: 'Tiện ích mở rộng',
+    labelEn: 'Extensions',
     keywords: 'extension chrome crx plugin tien ich mo rong unpacked',
     icon: Puzzle,
   },
   {
     id: 'appearance',
-    label: 'Giao diện & Bố cục',
-    keywords: 'theme toi sang mau nhan accent tab doc ngang thanh dau trang font wallpaper',
+    label: 'Giao diện & Ngôn ngữ',
+    labelEn: 'Appearance & Language',
+    keywords: 'theme toi sang mau nhan accent tab doc ngang thanh dau trang font wallpaper language ngon ngu vi en tieng viet english',
     icon: Palette,
   },
   {
     id: 'startup',
     label: 'Tìm kiếm & Khởi động',
+    labelEn: 'Search & Startup',
     keywords: 'search engine google duckduckgo bing khoi dong khoi phuc phien tab',
     icon: Search,
   },
   {
     id: 'privacy',
     label: 'Quyền riêng tư & Lá chắn',
-    keywords: 'adblock chan quang cao youtube https pin khoa xoa lich su cookie cache mat khau',
+    labelEn: 'Privacy & Shield',
+    keywords: 'adblock chan quang cao youtube https pin khoa xoa lich su cookie cache mat khau privacy',
     icon: ShieldCheck,
   },
   {
     id: 'performance',
     label: 'Hiệu suất & Pin',
-    keywords: 'lite mode sieu nhe tiet kiem pin ram ngu dong tab',
+    labelEn: 'Performance & Battery',
+    keywords: 'lite mode sieu nhe tiet kiem pin ram ngu dong tab performance',
     icon: BatteryCharging,
   },
   {
     id: 'shortcuts',
     label: 'Tải xuống & Phím tắt',
+    labelEn: 'Downloads & Shortcuts',
     keywords: 'download tai xuong phim tat shortcut ctrl shift',
     icon: Keyboard,
   },
   {
     id: 'about',
     label: 'Giới thiệu iMix',
-    keywords: 'version phien ban cap nhat update ota chromium electron imix',
+    labelEn: 'About iMix',
+    keywords: 'version phien ban cap nhat update ota chromium electron imix about',
     icon: Info,
   },
 ];
@@ -250,6 +262,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
   onExportFullBackup,
   onImportFullBackup,
 }) => {
+  const { lang, t } = useLanguage();
   const accent = ACCENT_THEMES[settings.accentColor];
   const desktop = getDesktopBridge();
   const release = useLatestImixRelease();
@@ -514,11 +527,11 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
   return (
     <div className="h-full w-full overflow-hidden flex flex-col bg-slate-50 dark:bg-[#0B1120] text-slate-900 dark:text-slate-100">
       {/* Chrome-Style Settings Top Search Bar */}
-      <div className="h-14 px-6 border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 flex items-center justify-between gap-6 shrink-0">
+      <div className="h-14 px-6 border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-2.5 shrink-0">
           <ImixLogo className="w-8 h-8 shadow-2xs" />
           <h1 className="font-display text-base font-semibold tracking-tight whitespace-nowrap">
-            Cài đặt iMix
+            {t('Cài đặt iMix', 'iMix Settings')}
           </h1>
         </div>
 
@@ -528,17 +541,23 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm kiếm cài đặt (chặn quảng cáo, giao diện, hồ sơ, mật khẩu...)"
+            placeholder={t(
+              'Tìm kiếm cài đặt (ngôn ngữ, chặn quảng cáo, giao diện, hồ sơ...)',
+              'Search settings (language, ad shield, appearance, profiles...)'
+            )}
             className="w-full h-9 pl-10 pr-4 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-transparent focus:border-sky-500/50 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none transition-colors"
           />
         </div>
 
-        <div className="hidden lg:block text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
-          {statusNotice ? (
-            <span className="text-emerald-600 dark:text-emerald-400 font-medium">{statusNotice}</span>
-          ) : (
-            <span>Hồ sơ: {activeProfile.name}</span>
-          )}
+        <div className="flex items-center gap-3 shrink-0">
+          <LanguageSwitcher variant="compact" />
+          <div className="hidden lg:block text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+            {statusNotice ? (
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium">{statusNotice}</span>
+            ) : (
+              <span>{t('Hồ sơ', 'Profile')}: {activeProfile.name}</span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -560,7 +579,7 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{sec.label}</span>
+                <span className="truncate">{lang === 'en' ? sec.labelEn : sec.label}</span>
               </button>
             );
           })}
@@ -816,43 +835,68 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
               </div>
             )}
 
-            {/* 2. APPEARANCE & LAYOUT */}
+            {/* 2. APPEARANCE & LANGUAGE */}
             {effectiveSection === 'appearance' && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="font-display text-lg font-semibold">Giao diện & Bố cục</h2>
+                  <h2 className="font-display text-lg font-semibold">
+                    {t('Giao diện & Ngôn ngữ', 'Appearance & Language')}
+                  </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Tùy chỉnh phong cách trình duyệt tối giản, màu chủ đạo và cách hiển thị thanh công cụ.
+                    {t(
+                      'Tùy chỉnh ngôn ngữ hiển thị (VI / EN), phong cách tối giản, màu chủ đạo và thanh công cụ.',
+                      'Customize display language (VI / EN), minimalist theme, accent color, and toolbar layout.'
+                    )}
                   </p>
                 </div>
 
                 <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-5">
+                  {/* Language Switcher Setting */}
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-medium">Chế độ màu sắc</p>
+                      <p className="text-sm font-medium inline-flex items-center gap-2">
+                        <Globe className="w-4 h-4 text-sky-500" />
+                        {t('Ngôn ngữ hiển thị', 'Display Language')}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {t(
+                          'Chuyển đổi tức thì giữa Tiếng Việt và English cho cả trình duyệt & trang giới thiệu.',
+                          'Instantly switch between Vietnamese and English across the browser & product page.'
+                        )}
+                      </p>
+                    </div>
+                    <LanguageSwitcher variant="landing" />
+                  </div>
+
+                  <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium">{t('Chế độ màu sắc', 'Color Theme')}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Chọn nền sáng, nền tối hoặc tự động theo Windows / macOS.
+                        {t(
+                          'Chọn nền sáng, nền tối hoặc tự động theo Windows / macOS.',
+                          'Choose light, dark, or match your Windows / macOS system setting.'
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
                       {(
                         [
-                          { id: 'light', label: 'Sáng' },
-                          { id: 'dark', label: 'Tối' },
-                          { id: 'system', label: 'Hệ thống' },
+                          { id: 'light', label: t('Sáng', 'Light') },
+                          { id: 'dark', label: t('Tối', 'Dark') },
+                          { id: 'system', label: t('Hệ thống', 'System') },
                         ] as const
-                      ).map((t) => (
+                      ).map((themeOpt) => (
                         <button
-                          key={t.id}
+                          key={themeOpt.id}
                           type="button"
-                          onClick={() => onUpdateSettings({ theme: t.id })}
+                          onClick={() => onUpdateSettings({ theme: themeOpt.id })}
                           className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                            settings.theme === t.id
+                            settings.theme === themeOpt.id
                               ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
                               : 'text-slate-600 dark:text-slate-400'
                           }`}
                         >
-                          {t.label}
+                          {themeOpt.label}
                         </button>
                       ))}
                     </div>
@@ -860,9 +904,12 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
 
                   <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-medium">Màu nhấn chủ đạo</p>
+                      <p className="text-sm font-medium">{t('Màu nhấn chủ đạo', 'Accent Color')}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Áp dụng cho viền thanh địa chỉ, nút hành động và trạng thái đang chọn.
+                        {t(
+                          'Áp dụng cho viền thanh địa chỉ, nút hành động và trạng thái đang chọn.',
+                          'Applied to omnibox focus rings, primary buttons, and active states.'
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -886,16 +933,19 @@ export const BrowserSettingsView: React.FC<BrowserSettingsViewProps> = ({
 
                   <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-medium">Bố cục thanh Tab</p>
+                      <p className="text-sm font-medium">{t('Bố cục thanh Tab', 'Tab Bar Layout')}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Tab ngang chuẩn Chrome hoặc Tab dọc kiểu Arc/Edge tối ưu màn hình rộng.
+                        {t(
+                          'Tab ngang chuẩn Chrome hoặc Tab dọc kiểu Arc/Edge tối ưu màn hình rộng.',
+                          'Classic horizontal tabs or vertical sidebar tabs ideal for wide displays.'
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
                       {(
                         [
-                          { id: 'horizontal', label: 'Tab ngang' },
-                          { id: 'vertical', label: 'Tab dọc' },
+                          { id: 'horizontal', label: t('Tab ngang', 'Horizontal') },
+                          { id: 'vertical', label: t('Tab dọc', 'Vertical') },
                         ] as const
                       ).map((l) => (
                         <button

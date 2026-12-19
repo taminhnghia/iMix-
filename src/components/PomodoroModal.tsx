@@ -1,5 +1,6 @@
 import React from 'react';
 import { Coffee, Flame, Pause, Play, RotateCcw, ShieldCheck, Timer, X } from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
 
 export type PomodoroPresetId = '25_5' | '50_10' | '15_3';
 
@@ -78,6 +79,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
   onSelectPreset,
   onToggleHideDistractions,
 }) => {
+  const { t } = useLanguage();
   if (!open) return null;
 
   const cfg = POMODORO_PRESETS[preset];
@@ -103,17 +105,17 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
             </span>
             <div>
               <h3 className="font-display text-xs font-semibold leading-tight">
-                Tập trung Pomodoro
+                {t('Tập trung Pomodoro', 'Pomodoro Focus')}
               </h3>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-                Hôm nay: {completedToday} phiên hoàn thành
+                {t(`Hôm nay: ${completedToday} phiên hoàn thành`, `Today: ${completedToday} sessions completed`)}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng"
+            aria-label={t('Đóng', 'Close')}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="w-4 h-4" />
@@ -132,7 +134,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
             }`}
           >
             <Flame className="w-3.5 h-3.5" />
-            Tập trung
+            {t('Tập trung', 'Focus')}
           </button>
           <button
             type="button"
@@ -144,7 +146,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
             }`}
           >
             <Coffee className="w-3.5 h-3.5" />
-            Nghỉ ngắn
+            {t('Nghỉ ngắn', 'Short Break')}
           </button>
         </div>
 
@@ -174,12 +176,12 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
               }`}
             >
               {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {running ? 'Tạm dừng' : 'Bắt đầu'}
+              {running ? t('Tạm dừng', 'Pause') : t('Bắt đầu', 'Start')}
             </button>
             <button
               type="button"
               onClick={onReset}
-              title="Đặt lại đồng hồ"
+              title={t('Đặt lại đồng hồ', 'Reset timer')}
               className="p-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -189,7 +191,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
 
         {/* Presets */}
         <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="text-slate-500 dark:text-slate-400">Nhịp làm việc</span>
+          <span className="text-slate-500 dark:text-slate-400">{t('Nhịp làm việc', 'Interval')}</span>
           <div className="flex items-center gap-1">
             {(Object.keys(POMODORO_PRESETS) as PomodoroPresetId[]).map((id) => (
               <button
@@ -212,7 +214,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
         <label className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800 cursor-pointer text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            Ẩn tin tức Tab mới khi tập trung
+            {t('Ẩn tin tức Tab mới khi tập trung', 'Hide New Tab news while focusing')}
           </span>
           <input
             type="checkbox"

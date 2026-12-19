@@ -47,6 +47,7 @@ import {
 } from '../lib/browserData';
 import { SiteFavicon } from './SiteFavicon';
 import { ImixLogo } from './ImixLogo';
+import { LanguageSwitcher, useLanguage } from '../contexts/LanguageContext';
 
 interface NewTabPageProps {
   isIncognito: boolean;
@@ -99,12 +100,40 @@ const WIDGET_CONFIG_KEY = 'imix_newtab_widgets_v1';
 const QUICK_TASKS_KEY = 'imix_quick_tasks_v1';
 
 const DEFAULT_WIDGET_ORDER: NewTabWidgetId[] = ['clock', 'shortcuts', 'tasks', 'flashcards', 'news'];
-const WIDGET_META: Record<NewTabWidgetId, { label: string; desc: string }> = {
-  clock: { label: 'Đồng hồ & Chào hỏi', desc: 'Giờ hiện tại và ngày tháng' },
-  shortcuts: { label: 'Lối tắt truy cập nhanh', desc: 'Các trang web yêu thích đã ghim' },
-  tasks: { label: 'Việc cần làm hôm nay', desc: 'Checklist ghi nhớ nhanh trên Tab mới' },
-  flashcards: { label: 'Ôn tiếng Anh 3 giây', desc: 'Thẻ Flashcards SRS & chuỗi học tập' },
-  news: { label: 'Bảng tin không quảng cáo', desc: 'Tin tổng hợp đọc nhanh mỗi ngày' },
+const WIDGET_META: Record<
+  NewTabWidgetId,
+  { label: string; labelEn: string; desc: string; descEn: string }
+> = {
+  clock: {
+    label: 'Đồng hồ & Chào hỏi',
+    labelEn: 'Clock & Greeting',
+    desc: 'Giờ hiện tại và ngày tháng',
+    descEn: 'Current time and date',
+  },
+  shortcuts: {
+    label: 'Lối tắt truy cập nhanh',
+    labelEn: 'Quick Shortcuts',
+    desc: 'Các trang web yêu thích đã ghim',
+    descEn: 'Pinned favorite websites',
+  },
+  tasks: {
+    label: 'Việc cần làm hôm nay',
+    labelEn: "Today's Quick Tasks",
+    desc: 'Checklist ghi nhớ nhanh trên Tab mới',
+    descEn: 'Lightweight daily checklist on New Tab',
+  },
+  flashcards: {
+    label: 'Ôn tiếng Anh 3 giây',
+    labelEn: '3-Second English Review',
+    desc: 'Thẻ Flashcards SRS & chuỗi học tập',
+    descEn: 'SRS vocabulary cards & streak',
+  },
+  news: {
+    label: 'Bảng tin không quảng cáo',
+    labelEn: 'Ad-free Newsstand',
+    desc: 'Tin tổng hợp đọc nhanh mỗi ngày',
+    descEn: 'Daily clean news feed',
+  },
 };
 
 function loadWidgetConfig(): NewTabWidgetConfig {
@@ -142,11 +171,11 @@ function loadQuickTasks(): QuickTaskItem[] {
   }
 }
 
-const NEWS_CATEGORIES: Array<{ id: NewsCategory; label: string }> = [
-  { id: 'tonghop', label: 'Tổng hợp' },
-  { id: 'congnghe', label: 'Công nghệ' },
-  { id: 'kinhdoanh', label: 'Kinh doanh' },
-  { id: 'thegioi', label: 'Thế giới' },
+const NEWS_CATEGORIES: Array<{ id: NewsCategory; label: string; labelEn: string }> = [
+  { id: 'tonghop', label: 'Tổng hợp', labelEn: 'Top' },
+  { id: 'congnghe', label: 'Công nghệ', labelEn: 'Tech' },
+  { id: 'kinhdoanh', label: 'Kinh doanh', labelEn: 'Business' },
+  { id: 'thegioi', label: 'Thế giới', labelEn: 'World' },
 ];
 
 export const NewTabPage: React.FC<NewTabPageProps> = ({
@@ -180,6 +209,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   onLittlePreview,
   pomodoroFocusActive = false,
 }) => {
+  const { lang, t } = useLanguage();
   const [query, setQuery] = useState('');
   const [searchTarget, setSearchTarget] = useState<SearchTarget>('kairo');
   const [showAddQuickDial, setShowAddQuickDial] = useState(false);
@@ -262,7 +292,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
     if (!SpeechRec) return;
     try {
       const rec = new SpeechRec();
-      rec.lang = 'vi-VN';
+      rec.lang = lang === 'en' ? 'en-US' : 'vi-VN';
       rec.interimResults = false;
       setListeningVoice(true);
       rec.onresult = (event) => {
@@ -374,20 +404,20 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
 
   const dateString = useMemo(
     () =>
-      now.toLocaleDateString('vi-VN', {
+      now.toLocaleDateString(lang === 'en' ? 'en-US' : 'vi-VN', {
         weekday: 'long',
         day: 'numeric',
         month: 'long',
       }),
-    [now]
+    [now, lang]
   );
 
   const greeting = useMemo(() => {
     const hour = now.getHours();
-    if (hour < 12) return 'Chào buổi sáng';
-    if (hour < 18) return 'Chào buổi chiều';
-    return 'Chào buổi tối';
-  }, [now]);
+    if (hour < 12) return lang === 'en' ? 'Good morning' : 'Chào buổi sáng';
+    if (hour < 18) return lang === 'en' ? 'Good afternoon' : 'Chào buổi chiều';
+    return lang === 'en' ? 'Good evening' : 'Chào buổi tối';
+  }, [now, lang]);
 
   const savedDataMb = useMemo(() => (totalAdsBlocked * 0.18).toFixed(1), [totalAdsBlocked]);
 
@@ -403,7 +433,8 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
     }
 
     if (searchTarget === 'wiki') {
-      onNavigate(`https://vi.wikipedia.org/w/index.php?search=${encodeURIComponent(trimmed)}`);
+      const wikiHost = lang === 'en' ? 'en.wikipedia.org' : 'vi.wikipedia.org';
+      onNavigate(`https://${wikiHost}/w/index.php?search=${encodeURIComponent(trimmed)}`);
     } else if (searchTarget === 'github') {
       onNavigate(`https://github.com/search?q=${encodeURIComponent(trimmed)}`);
     } else {
@@ -417,7 +448,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
     const formattedUrl = /^https?:\/\//i.test(newUrl.trim())
       ? newUrl.trim()
       : `https://${newUrl.trim()}`;
-    onAddBookmark({ title: newTitle.trim(), url: formattedUrl, folder: 'Lối tắt', isPinned: true });
+    onAddBookmark({ title: newTitle.trim(), url: formattedUrl, folder: t('Lối tắt', 'Shortcuts'), isPinned: true });
     setNewTitle('');
     setNewUrl('');
     setShowAddQuickDial(false);
@@ -432,10 +463,13 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               <EyeOff className="w-6 h-6" />
             </div>
             <h1 className="font-display text-3xl font-semibold tracking-tight text-white">
-              Phiên duyệt Ẩn danh {BRAND_NAME}
+              {t(`Phiên duyệt Ẩn danh ${BRAND_NAME}`, `${BRAND_NAME} Incognito Session`)}
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
-              Mọi trang bạn truy cập trong tab này sẽ không bao giờ được lưu vào lịch sử duyệt web, bộ nhớ đệm đồng bộ đám mây hoặc dữ liệu biểu mẫu.
+              {t(
+                'Mọi trang bạn truy cập trong tab này sẽ không bao giờ được lưu vào lịch sử duyệt web, bộ nhớ đệm đồng bộ đám mây hoặc dữ liệu biểu mẫu.',
+                'Pages visited in this tab are never saved to browsing history, cloud sync cache, or form autofill data.'
+              )}
             </p>
           </div>
 
@@ -445,32 +479,39 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm kiếm riêng tư không lưu dấu vết hoặc nhập địa chỉ web..."
+              placeholder={t(
+                'Tìm kiếm riêng tư không lưu dấu vết hoặc nhập địa chỉ web...',
+                'Search privately without traces or enter a website URL...'
+              )}
               className="w-full h-12 pl-11 pr-28 rounded-2xl bg-[#1C1829] border border-violet-400/20 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-violet-400 transition-colors"
             />
             <button
               type="submit"
               className="absolute right-1.5 top-1/2 -translate-y-1/2 px-4 py-2 rounded-xl text-xs font-medium bg-violet-600 hover:bg-violet-500 text-white transition-colors"
             >
-              Truy cập
+              {t('Truy cập', 'Go')}
             </button>
           </form>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-5 border-t border-white/10 text-sm">
             <div className="space-y-2">
-              <h2 className="font-medium text-white">{BRAND_NAME} không lưu lại</h2>
+              <h2 className="font-medium text-white">
+                {t(`${BRAND_NAME} không lưu lại`, `${BRAND_NAME} does not save`)}
+              </h2>
               <ul className="space-y-1.5 text-slate-400 text-xs leading-relaxed">
-                <li>• Lịch sử duyệt web cục bộ và đồng bộ tài khoản</li>
-                <li>• Cookie phiên và bộ nhớ tạm sau khi đóng tab</li>
-                <li>• Dấu vân tay trình duyệt và trình theo dõi quảng cáo</li>
+                <li>• {t('Lịch sử duyệt web cục bộ và đồng bộ tài khoản', 'Local browsing history & account sync')}</li>
+                <li>• {t('Cookie phiên và bộ nhớ tạm sau khi đóng tab', 'Session cookies & cache after closing tabs')}</li>
+                <li>• {t('Dấu vân tay trình duyệt và trình theo dõi quảng cáo', 'Browser fingerprints & ad trackers')}</li>
               </ul>
             </div>
             <div className="space-y-2">
-              <h2 className="font-medium text-white">Bảo vệ chủ động đang bật</h2>
+              <h2 className="font-medium text-white">
+                {t('Bảo vệ chủ động đang bật', 'Active protection enabled')}
+              </h2>
               <ul className="space-y-1.5 text-slate-400 text-xs leading-relaxed">
-                <li>• Chặn quảng cáo & trình theo dõi tự động</li>
-                <li>• Tự động nâng cấp kết nối HTTPS-Only</li>
-                <li>• Cách ly hoàn toàn khỏi kho mật khẩu phiên thường</li>
+                <li>• {t('Chặn quảng cáo & trình theo dõi tự động', 'Automatic ad & tracker blocking')}</li>
+                <li>• {t('Tự động nâng cấp kết nối HTTPS-Only', 'Automatic HTTPS-Only connection upgrades')}</li>
+                <li>• {t('Cách ly hoàn toàn khỏi kho mật khẩu phiên thường', 'Fully isolated from regular password vault')}</li>
               </ul>
             </div>
           </div>
@@ -522,25 +563,28 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenProfile?.()}
-              aria-label="Tài khoản & Hồ sơ"
-              className="w-11 h-11 rounded-full bg-white dark:bg-slate-900 p-0.5 shadow-xs border border-slate-200/70 dark:border-slate-800 flex items-center justify-center active:scale-95 transition-transform overflow-hidden"
-            >
-              {profileAvatarUrl ? (
-                <img
-                  src={profileAvatarUrl}
-                  alt="Hồ sơ"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full rounded-full object-cover"
-                />
-              ) : (
-                <span className="w-full h-full rounded-full bg-sky-600 text-white font-display text-xs font-bold flex items-center justify-center">
-                  {profileInitials}
-                </span>
-              )}
-            </button>
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher variant="compact" />
+              <button
+                type="button"
+                onClick={() => onOpenProfile?.()}
+                aria-label={t('Tài khoản & Hồ sơ', 'Account & Profile')}
+                className="w-11 h-11 rounded-full bg-white dark:bg-slate-900 p-0.5 shadow-xs border border-slate-200/70 dark:border-slate-800 flex items-center justify-center active:scale-95 transition-transform overflow-hidden"
+              >
+                {profileAvatarUrl ? (
+                  <img
+                    src={profileAvatarUrl}
+                    alt={t('Hồ sơ', 'Profile')}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="w-full h-full rounded-full bg-sky-600 text-white font-display text-xs font-bold flex items-center justify-center">
+                    {profileInitials}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Centered Brand Wordmark */}
@@ -559,7 +603,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAddQuickDial((v) => !v)}
-                aria-label="Thêm lối tắt nhanh"
+                aria-label={t('Thêm lối tắt nhanh', 'Add quick shortcut')}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               >
                 <Plus className="w-5 h-5" />
@@ -568,13 +612,13 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tìm trên iMix hoặc nhập URL"
+                placeholder={t('Tìm trên iMix hoặc nhập URL', 'Search iMix or enter URL')}
                 className="flex-1 min-w-0 bg-transparent text-[15px] text-slate-900 dark:text-white placeholder:text-slate-600 dark:placeholder:text-slate-400 focus:outline-none select-text"
               />
               <button
                 type="button"
                 onClick={handleVoiceSearch}
-                aria-label="Tìm kiếm bằng giọng nói"
+                aria-label={t('Tìm kiếm bằng giọng nói', 'Voice search')}
                 className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                   listeningVoice
                     ? 'bg-rose-500 text-white'
@@ -587,7 +631,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenQrTools}
-                  aria-label="Công cụ nhanh & Mã QR"
+                  aria-label={t('Công cụ nhanh & Mã QR', 'Quick Tools & QR')}
                   className="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
                 >
                   <QrCode className="w-4.5 h-4.5" />
@@ -595,7 +639,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               )}
             </div>
 
-            {/* 2-Column Quick Action Pill Buttons (Matching Chrome Mobile) */}
+            {/* 2-Column Quick Action Pill Buttons */}
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -611,7 +655,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 className="h-12 rounded-full bg-[#DCE4F2] dark:bg-slate-800/95 hover:bg-[#D0DBF0] dark:hover:bg-slate-700/90 text-slate-900 dark:text-slate-100 text-sm font-medium inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
               >
                 <EyeOff className="w-4.5 h-4.5 text-slate-700 dark:text-slate-200" />
-                <span>Ẩn danh</span>
+                <span>{t('Ẩn danh', 'Incognito')}</span>
               </button>
             </div>
           </form>
@@ -623,7 +667,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5 shadow-sm"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">Thêm trang vào lối tắt</span>
+                <span className="text-xs font-semibold">{t('Thêm trang vào lối tắt', 'Add Shortcut')}</span>
                 <button
                   type="button"
                   onClick={() => setShowAddQuickDial(false)}
@@ -636,7 +680,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 type="text"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Tên trang (vd: Roar Coffee)"
+                placeholder={t('Tên trang (vd: Roar Coffee)', 'Site name (e.g. GitHub)')}
                 className="w-full h-11 px-3.5 rounded-2xl text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-sky-500"
                 required
               />
@@ -644,7 +688,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 type="text"
                 value={newUrl}
                 onChange={(e) => setNewUrl(e.target.value)}
-                placeholder="Địa chỉ (vd: roarcoffee.vn)"
+                placeholder={t('Địa chỉ (vd: roarcoffee.vn)', 'URL (e.g. github.com)')}
                 className="w-full h-11 px-3.5 rounded-2xl text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-sky-500"
                 required
               />
@@ -652,16 +696,16 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 type="submit"
                 className="w-full h-11 rounded-2xl text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700"
               >
-                Lưu lối tắt
+                {t('Lưu lối tắt', 'Save Shortcut')}
               </button>
             </form>
           )}
 
-          {/* Chrome Mobile Circular Shortcuts Card (Horizontally Scrollable + Easy Delete Toggle) */}
+          {/* Mobile Circular Shortcuts Card */}
           <div className="rounded-3xl bg-white dark:bg-slate-900 p-4 shadow-2xs border border-slate-200/60 dark:border-slate-800/80 space-y-2.5">
             <div className="flex items-center justify-between px-0.5">
               <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Trang hay truy cập
+                {t('Trang hay truy cập', 'Top Sites')}
               </span>
               <button
                 type="button"
@@ -672,7 +716,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                     : 'text-sky-600 dark:text-sky-400'
                 }`}
               >
-                {editingShortcuts ? 'Xong' : 'Sửa / Xóa'}
+                {editingShortcuts ? t('Xong', 'Done') : t('Sửa / Xóa', 'Edit')}
               </button>
             </div>
             <div className="flex items-start gap-3 overflow-x-auto no-scrollbar pb-1">
@@ -684,7 +728,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                   {editingShortcuts && (
                     <button
                       type="button"
-                      aria-label={`Xóa ${bm.title}`}
+                      aria-label={t(`Xóa ${bm.title}`, `Remove ${bm.title}`)}
                       onClick={(e) => {
                         e.stopPropagation();
                         onRemoveBookmark(bm.id);
@@ -709,7 +753,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 </div>
               ))}
 
-              {/* + Thêm trang circle */}
+              {/* + Add site circle */}
               <button
                 type="button"
                 onClick={() => setShowAddQuickDial(true)}
@@ -719,18 +763,18 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                   <Plus className="w-6 h-6" />
                 </div>
                 <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 text-center leading-tight">
-                  Thêm trang
+                  {t('Thêm trang', 'Add Site')}
                 </span>
               </button>
             </div>
           </div>
 
-          {/* Chrome Mobile "Tiếp tục duyệt xem thẻ này" Card */}
+          {/* Mobile Resume Card */}
           {recentResumeItem && (
             <div className="rounded-3xl bg-white dark:bg-slate-900 p-4 shadow-2xs border border-slate-200/60 dark:border-slate-800/80 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Tiếp tục duyệt xem thẻ này
+                  {t('Tiếp tục duyệt xem thẻ này', 'Continue browsing')}
                 </h2>
                 {onOpenHistory && (
                   <button
@@ -738,7 +782,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                     onClick={onOpenHistory}
                     className="text-xs font-medium text-sky-600 dark:text-sky-400"
                   >
-                    Xem thêm
+                    {t('Xem thêm', 'More')}
                   </button>
                 )}
               </div>
@@ -762,12 +806,12 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             </div>
           )}
 
-          {/* Chrome Mobile "Khám phá" Discover Feed Card */}
+          {/* Mobile Discover Feed Card */}
           {(!isLiteMode || forceShowNewsInLite) && (
             <div className="rounded-3xl bg-white dark:bg-slate-900 p-4 shadow-2xs border border-slate-200/60 dark:border-slate-800/80 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Khám phá
+                  {t('Khám phá', 'Discover')}
                 </h2>
                 <div className="flex items-center gap-2">
                   {onOpenMorningBriefing && (
@@ -777,13 +821,13 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/12 text-amber-700 dark:text-amber-300"
                     >
                       <Headphones className="w-3 h-3" />
-                      Nghe Tin
+                      {t('Nghe Tin', 'Audio Brief')}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => void loadNewsstand(newsCategory)}
-                    aria-label="Làm mới bảng tin"
+                    aria-label={t('Làm mới bảng tin', 'Refresh news')}
                     className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loadingNews ? 'animate-spin' : ''}`} />
@@ -804,7 +848,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {cat.label}
+                    {lang === 'en' ? cat.labelEn : cat.label}
                   </button>
                 ))}
               </div>
@@ -836,7 +880,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         <SiteFavicon url={item.url} title={item.source} size="sm" />
                         <span className="truncate font-medium">{item.source}</span>
                         <span aria-hidden="true">·</span>
-                        <span>Đọc nhanh</span>
+                        <span>{t('Đọc nhanh', 'Quick Read')}</span>
                       </div>
                       <MoreHorizontal className="w-4 h-4 shrink-0 opacity-60" />
                     </div>
@@ -857,19 +901,21 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             }`}
           >
             <span className="font-medium">
-              {totalAdsBlocked.toLocaleString('vi-VN')} quảng cáo đã chặn
+              {totalAdsBlocked.toLocaleString(lang === 'en' ? 'en-US' : 'vi-VN')}{' '}
+              {t('quảng cáo đã chặn', 'ads blocked')}
             </span>
             <span aria-hidden="true">·</span>
-            <span>Tiết kiệm ~{savedDataMb} MB</span>
+            <span>{t(`Tiết kiệm ~${savedDataMb} MB`, `Saved ~${savedDataMb} MB`)}</span>
             {sleepingTabCount > 0 && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>{sleepingTabCount} tab ngủ đông</span>
+                <span>{t(`${sleepingTabCount} tab ngủ đông`, `${sleepingTabCount} sleeping tabs`)}</span>
               </>
             )}
           </div>
 
           <div className="flex items-center gap-2">
+            <LanguageSwitcher variant={hasWallpaper ? 'dark-surface' : 'compact'} />
             <button
               type="button"
               onClick={onOpenNotes}
@@ -880,7 +926,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               }`}
             >
               <StickyNote className="w-3.5 h-3.5" />
-              Ghi chú
+              {t('Ghi chú', 'Notes')}
             </button>
             <button
               type="button"
@@ -892,7 +938,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               }`}
             >
               <Lock className="w-3.5 h-3.5" />
-              Mật khẩu
+              {t('Mật khẩu', 'Passwords')}
             </button>
             <div className="relative">
               <button
@@ -907,7 +953,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                Widget
+                {t('Widget', 'Widgets')}
               </button>
 
               {widgetPopoverOpen && (
@@ -915,13 +961,13 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                   className="absolute right-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3.5 z-40 text-slate-900 dark:text-slate-100 space-y-2.5"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">Tùy biến Widget Tab mới</span>
+                    <span className="text-xs font-bold">{t('Tùy biến Widget Tab mới', 'Customize New Tab Widgets')}</span>
                     <button
                       type="button"
                       onClick={() => updateWidgetConfig({ order: [...DEFAULT_WIDGET_ORDER], hidden: [] })}
                       className="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline"
                     >
-                      Mặc định
+                      {t('Mặc định', 'Reset')}
                     </button>
                   </div>
                   <div className="space-y-1.5">
@@ -944,9 +990,11 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                               <Square className="w-4 h-4 text-slate-400 shrink-0" />
                             )}
                             <div className="min-w-0">
-                              <p className="text-xs font-semibold truncate">{meta.label}</p>
+                              <p className="text-xs font-semibold truncate">
+                                {lang === 'en' ? meta.labelEn : meta.label}
+                              </p>
                               <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                                {meta.desc}
+                                {lang === 'en' ? meta.descEn : meta.desc}
                               </p>
                             </div>
                           </button>
@@ -956,7 +1004,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                               disabled={idx === 0}
                               onClick={() => moveWidgetOrder(id, -1)}
                               className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
-                              title="Đưa lên"
+                              title={t('Đưa lên', 'Move up')}
                             >
                               <ChevronUp className="w-3.5 h-3.5" />
                             </button>
@@ -965,7 +1013,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                               disabled={idx === widgetConfig.order.length - 1}
                               onClick={() => moveWidgetOrder(id, 1)}
                               className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
-                              title="Đưa xuống"
+                              title={t('Đưa xuống', 'Move down')}
                             >
                               <ChevronDown className="w-3.5 h-3.5" />
                             </button>
@@ -987,7 +1035,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              Tùy biến
+              {t('Tùy biến', 'Customize')}
             </button>
           </div>
         </div>
@@ -1045,14 +1093,17 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Nhập địa chỉ web (viecai.asia, hochanh.asia, vista24.asia, nexoerp.asia...) hoặc tìm kiếm..."
+                placeholder={t(
+                  'Nhập địa chỉ web (viecai.asia, hochanh.asia, vista24.asia, nexoerp.asia...) hoặc tìm kiếm...',
+                  'Enter a web address (imix.asia, github.com...) or search the web...'
+                )}
                 className="flex-1 bg-transparent text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none select-text"
               />
               <button
                 type="submit"
                 className={`ml-2 px-4 py-2 rounded-xl text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 ${accent.bgSolid} ${accent.bgSolidHover}`}
               >
-                Đi tới
+                {t('Đi tới', 'Go')}
               </button>
             </div>
 
@@ -1060,7 +1111,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             <div className="flex items-center justify-center gap-1.5">
               {(
                 [
-                  { id: 'kairo', label: 'Tìm không quảng cáo' },
+                  { id: 'kairo', label: t('Tìm không quảng cáo', 'Ad-Free Search') },
                   { id: 'wiki', label: 'Wikipedia' },
                   { id: 'github', label: 'GitHub' },
                 ] as Array<{ id: SearchTarget; label: string }>
@@ -1120,7 +1171,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         hasWallpaper ? 'text-slate-200' : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
-                      Truy cập nhanh
+                      {t('Truy cập nhanh', 'Quick Access')}
                     </span>
                     <button
                       type="button"
@@ -1132,7 +1183,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                       }`}
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Thêm lối tắt
+                      {t('Thêm lối tắt', 'Add Shortcut')}
                     </button>
                   </div>
 
@@ -1145,7 +1196,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         type="text"
                         value={newTitle}
                         onChange={(e) => setNewTitle(e.target.value)}
-                        placeholder="Tên trang (vd: Roar Coffee)"
+                        placeholder={t('Tên trang (vd: Roar Coffee)', 'Site name (e.g. GitHub)')}
                         className="flex-1 h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
                         required
                       />
@@ -1153,7 +1204,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         type="text"
                         value={newUrl}
                         onChange={(e) => setNewUrl(e.target.value)}
-                        placeholder="Địa chỉ (vd: roarcoffee.vn)"
+                        placeholder={t('Địa chỉ (vd: roarcoffee.vn)', 'URL (e.g. github.com)')}
                         className="flex-1 h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
                         required
                       />
@@ -1161,7 +1212,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         type="submit"
                         className={`h-9 px-4 rounded-xl text-xs font-medium text-white whitespace-nowrap shrink-0 ${accent.bgSolid} ${accent.bgSolidHover}`}
                       >
-                        Lưu lối tắt
+                        {t('Lưu lối tắt', 'Save Shortcut')}
                       </button>
                     </form>
                   )}
@@ -1194,12 +1245,15 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                               onNavigate(bm.url);
                             }
                           }}
-                          title={`${bm.title} (Shift+Bấm để xem trước nhanh)`}
+                          title={t(
+                            `${bm.title} (Shift+Bấm để xem trước nhanh)`,
+                            `${bm.title} (Shift+Click for quick peek)`
+                          )}
                         >
                           <button
                             type="button"
-                            aria-label={`Xóa lối tắt ${bm.title}`}
-                            title={`Xóa "${bm.title}"`}
+                            aria-label={t(`Xóa lối tắt ${bm.title}`, `Remove shortcut ${bm.title}`)}
+                            title={t(`Xóa "${bm.title}"`, `Remove "${bm.title}"`)}
                             onClick={(e) => {
                               e.stopPropagation();
                               onRemoveBookmark(bm.id);
@@ -1235,7 +1289,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             }
 
             if (widgetId === 'tasks') {
-              const doneCount = quickTasks.filter((t) => t.done).length;
+              const doneCount = quickTasks.filter((task) => task.done).length;
               return (
                 <div
                   key="tasks"
@@ -1248,7 +1302,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-semibold">
                       <CheckSquare className="w-4 h-4 text-sky-500 shrink-0" />
-                      <span>Việc cần làm hôm nay</span>
+                      <span>{t('Việc cần làm hôm nay', "Today's Tasks")}</span>
                       {quickTasks.length > 0 && (
                         <span className="text-[11px] opacity-65 tabular-nums">
                           ({doneCount}/{quickTasks.length})
@@ -1258,10 +1312,10 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                     {doneCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => saveQuickTasks(quickTasks.filter((t) => !t.done))}
+                        onClick={() => saveQuickTasks(quickTasks.filter((task) => !task.done))}
                         className="text-[11px] text-rose-500 hover:underline"
                       >
-                        Dọn việc đã xong
+                        {t('Dọn việc đã xong', 'Clear completed')}
                       </button>
                     )}
                   </div>
@@ -1271,7 +1325,10 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                       type="text"
                       value={newTaskText}
                       onChange={(e) => setNewTaskText(e.target.value)}
-                      placeholder="Thêm nhanh việc cần làm rồi nhấn Enter..."
+                      placeholder={t(
+                        'Thêm nhanh việc cần làm rồi nhấn Enter...',
+                        'Add a quick task and press Enter...'
+                      )}
                       className={`flex-1 h-9 px-3 rounded-xl text-xs focus:outline-none border ${
                         hasWallpaper
                           ? 'bg-white/10 border-white/15 text-white placeholder:text-slate-300'
@@ -1282,7 +1339,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                       type="submit"
                       className={`h-9 px-3 rounded-xl text-xs font-medium text-white shrink-0 ${accent.bgSolid} ${accent.bgSolidHover}`}
                     >
-                      Thêm
+                      {t('Thêm', 'Add')}
                     </button>
                   </form>
 
@@ -1313,7 +1370,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                             type="button"
                             onClick={() => handleDeleteQuickTask(task.id)}
                             className="opacity-40 group-hover:opacity-100 p-1 rounded text-rose-500"
-                            title="Xóa việc này"
+                            title={t('Xóa việc này', 'Delete task')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1339,11 +1396,14 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-current/10">
                     <div className="flex items-center gap-2 text-xs">
                       <GraduationCap className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span className="font-semibold">Ôn nhanh tiếng Anh 3 giây</span>
+                      <span className="font-semibold">{t('Ôn nhanh tiếng Anh 3 giây', '3-Second English Review')}</span>
                       <span aria-hidden="true" className="opacity-40">·</span>
                       <span className="inline-flex items-center gap-1 text-[11px] tabular-nums opacity-80">
                         <Flame className="w-3 h-3 text-amber-500" />
-                        {flashcardStreak?.streakDays || 0} ngày · {flashcardStreak?.reviewedToday || 0}/{flashcardStreak?.dailyGoal || 5} thẻ
+                        {t(
+                          `${flashcardStreak?.streakDays || 0} ngày · ${flashcardStreak?.reviewedToday || 0}/${flashcardStreak?.dailyGoal || 5} thẻ`,
+                          `${flashcardStreak?.streakDays || 0}d streak · ${flashcardStreak?.reviewedToday || 0}/${flashcardStreak?.dailyGoal || 5} cards`
+                        )}
                       </span>
                     </div>
                     {onOpenFlashcards && (
@@ -1354,7 +1414,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                           hasWallpaper ? 'text-sky-300' : 'text-sky-600 dark:text-sky-400'
                         }`}
                       >
-                        Mở Studio ({flashcards.length} thẻ)
+                        {t(`Mở Studio (${flashcards.length} thẻ)`, `Open Studio (${flashcards.length} cards)`)}
                       </button>
                     )}
                   </div>
@@ -1379,7 +1439,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                             e.stopPropagation();
                             speakCardEn(dueFlashcard.frontEn);
                           }}
-                          title="Nghe phát âm tiếng Anh"
+                          title={t('Nghe phát âm tiếng Anh', 'Listen to pronunciation')}
                           className="p-1 rounded-lg hover:bg-current/10 opacity-80 hover:opacity-100 shrink-0"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -1398,7 +1458,10 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         </div>
                       ) : (
                         <p className="text-[11px] opacity-65">
-                          Bấm để lật xem nghĩa tiếng Việt · Bộ {dueFlashcard.deck}
+                          {t(
+                            `Bấm để lật xem nghĩa tiếng Việt · Bộ ${dueFlashcard.deck}`,
+                            `Click to flip meaning · Deck ${dueFlashcard.deck}`
+                          )}
                         </p>
                       )}
                     </div>
@@ -1414,7 +1477,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                               : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
                           }`}
                         >
-                          Lật xem nghĩa
+                          {t('Lật xem nghĩa', 'Flip Card')}
                         </button>
                       ) : (
                         <>
@@ -1427,7 +1490,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-rose-500/25 whitespace-nowrap"
                           >
                             <RotateCcw className="w-3 h-3" />
-                            Chưa nhớ
+                            {t('Chưa nhớ', 'Again')}
                           </button>
                           <button
                             type="button"
@@ -1438,7 +1501,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            Đã thuộc
+                            {t('Đã thuộc', 'Got it')}
                           </button>
                         </>
                       )}
@@ -1459,7 +1522,10 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
                         <Newspaper className="w-3.5 h-3.5 text-emerald-500" />
-                        Chế độ Siêu nhẹ đang tạm ẩn bảng tin · Bấm để tải tin nhanh
+                        {t(
+                          'Chế độ Siêu nhẹ đang tạm ẩn bảng tin · Bấm để tải tin nhanh',
+                          'Ultra-Lite Mode paused newsstand · Click to load news'
+                        )}
                       </button>
                     </div>
                   ) : pomodoroFocusActive ? (
@@ -1471,7 +1537,12 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                             : 'bg-rose-500/8 border-rose-500/20 text-rose-700 dark:text-rose-300'
                         }`}
                       >
-                        <span>Đang trong phiên tập trung Pomodoro — bảng tin được tạm ẩn</span>
+                        <span>
+                          {t(
+                            'Đang trong phiên tập trung Pomodoro — bảng tin được tạm ẩn',
+                            'Pomodoro focus active — newsstand hidden for deep work'
+                          )}
+                        </span>
                       </div>
                     </div>
                   ) : (
@@ -1483,7 +1554,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                           }`}
                         >
                           <Newspaper className="w-3.5 h-3.5 text-blue-500" />
-                          <span>Bảng tin nhanh không quảng cáo</span>
+                          <span>{t('Bảng tin nhanh không quảng cáo', 'Ad-Free Newsstand')}</span>
                           {onOpenMorningBriefing && (
                             <button
                               type="button"
@@ -1495,7 +1566,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                               }`}
                             >
                               <Headphones className="w-3 h-3" />
-                              Nghe Tin Sáng
+                              {t('Nghe Tin Sáng', 'Morning Brief')}
                             </button>
                           )}
                         </div>
@@ -1515,13 +1586,13 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                                   : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                               }`}
                             >
-                              {cat.label}
+                              {lang === 'en' ? cat.labelEn : cat.label}
                             </button>
                           ))}
                           <button
                             type="button"
                             onClick={() => void loadNewsstand(newsCategory)}
-                            title="Làm mới tin tức"
+                            title={t('Làm mới tin tức', 'Refresh news')}
                             className={`p-1.5 rounded-lg transition-colors ${
                               hasWallpaper
                                 ? 'text-slate-200 hover:bg-white/15'
@@ -1562,7 +1633,10 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                                   ? 'bg-slate-950/55 hover:bg-slate-950/75 text-white backdrop-blur-md border border-white/15'
                                   : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 shadow-2xs'
                               }`}
-                              title="Bấm để đọc nhanh · Giữ Shift+Bấm để xem trước nổi"
+                              title={t(
+                                'Bấm để đọc nhanh · Giữ Shift+Bấm để xem trước nổi',
+                                'Click to read · Shift+Click for quick peek'
+                              )}
                             >
                               {item.image && (
                                 <img
@@ -1579,7 +1653,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                                     hasWallpaper ? 'text-blue-300' : 'text-blue-600 dark:text-blue-400'
                                   }`}
                                 >
-                                  {item.source} · Đọc nhanh
+                                  {item.source} · {t('Đọc nhanh', 'Quick Read')}
                                 </span>
                                 <p
                                   className={`text-xs font-semibold leading-snug line-clamp-2 transition-colors ${
@@ -1613,7 +1687,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             >
               <div className="flex items-center gap-2 text-xs font-medium">
                 <Laptop className="w-3.5 h-3.5" />
-                <span>Tiếp tục từ thiết bị khác của bạn</span>
+                <span>{t('Tiếp tục từ thiết bị khác của bạn', 'Continue from your other devices')}</span>
               </div>
               <div className="divide-y divide-slate-200/20">
                 {otherDevices.slice(0, 3).map((dev) => (
@@ -1630,7 +1704,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                           hasWallpaper ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
-                        {dev.deviceName} · {dev.openTabCount} tab đang mở
+                        {dev.deviceName} · {t(`${dev.openTabCount} tab đang mở`, `${dev.openTabCount} open tabs`)}
                       </p>
                     </div>
                     <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
@@ -1649,20 +1723,20 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
         >
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-            Chặn quảng cáo:{' '}
+            {t('Chặn quảng cáo:', 'Ad Shield:')}{' '}
             {settings.adBlockLevel === 'strict'
-              ? 'Nghiêm ngặt'
+              ? t('Nghiêm ngặt', 'Strict')
               : settings.adBlockLevel === 'standard'
-              ? 'Thông minh'
-              : 'Đang tắt'}
+              ? t('Thông minh', 'Smart')
+              : t('Đang tắt', 'Off')}
           </span>
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1.5">
             <Globe className="w-3.5 h-3.5" />
-            HTTPS-Only {settings.httpsOnly ? 'Bật' : 'Tắt'}
+            HTTPS-Only {settings.httpsOnly ? t('Bật', 'On') : t('Tắt', 'Off')}
           </span>
           <span aria-hidden="true">·</span>
-          <span>Nhấn Ctrl+K để mở bảng lệnh nhanh</span>
+          <span>{t('Nhấn Ctrl+K để mở bảng lệnh nhanh', 'Press Ctrl+K for Command Palette')}</span>
         </div>
         </div>
       </div>

@@ -118,6 +118,7 @@ import { WebViewport } from './components/WebViewport';
 import { SidePanels } from './components/SidePanels';
 import { SiteFavicon } from './components/SiteFavicon';
 import { ImixLogo, IMIX_AVATAR_URL } from './components/ImixLogo';
+import { useLanguage } from './contexts/LanguageContext';
 import { InstallAppButton, OfflineIndicator } from './components/InstallAppModal';
 import {
   SelectionSmartPopup,
@@ -507,6 +508,7 @@ function loadRestoredSession(): {
 }
 
 export default function App() {
+  const { lang, t, toggleLang } = useLanguage();
   const cloud = useCloudSync();
   const { settings } = cloud;
   const accent = ACCENT_THEMES[settings.accentColor];
@@ -4764,6 +4766,14 @@ export default function App() {
         case 'backup':
           setBackupModalOpen(true);
           break;
+        case 'lang':
+          toggleLang();
+          showQuickToast(
+            lang === 'vi'
+              ? 'Switched interface to English (EN)'
+              : 'Đã chuyển giao diện sang Tiếng Việt (VI)'
+          );
+          break;
         case 'split':
           handleToggleSplitView();
           break;
@@ -4772,14 +4782,18 @@ export default function App() {
             tabLayout: settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical',
           });
           showQuickToast(
-            settings.tabLayout === 'vertical' ? 'Đã chuyển sang Tab ngang' : 'Đã chuyển sang Tab dọc'
+            settings.tabLayout === 'vertical'
+              ? t('Đã chuyển sang Tab ngang', 'Switched to Horizontal Tabs')
+              : t('Đã chuyển sang Tab dọc', 'Switched to Vertical Tabs')
           );
           break;
         case 'compact': {
           const next = settings.density === 'compact' ? 'comfortable' : 'compact';
           void cloud.updateSettings({ density: next });
           showQuickToast(
-            next === 'compact' ? 'Đã bật Giao diện siêu gọn' : 'Đã chuyển về Giao diện tiêu chuẩn'
+            next === 'compact'
+              ? t('Đã bật Giao diện siêu gọn', 'Compact UI enabled')
+              : t('Đã chuyển về Giao diện tiêu chuẩn', 'Standard UI restored')
           );
           break;
         }
@@ -4804,9 +4818,12 @@ export default function App() {
       handleSaveCurrentPageOffline,
       handleToggleElementZapper,
       handleToggleSplitView,
+      lang,
       settings.density,
       settings.tabLayout,
       showQuickToast,
+      t,
+      toggleLang,
     ]
   );
 
@@ -5389,8 +5406,11 @@ export default function App() {
                   }}
                   placeholder={
                     isIncognitoActive
-                      ? 'Duyệt ẩn danh không lưu dấu vết...'
-                      : 'Nhập địa chỉ web, tìm kiếm hoặc gõ / để chạy lệnh nhanh...'
+                      ? t('Duyệt ẩn danh không lưu dấu vết...', 'Incognito browsing — no traces saved...')
+                      : t(
+                          'Nhập địa chỉ web, tìm kiếm hoặc gõ / để chạy lệnh nhanh...',
+                          'Enter URL, search, or type / for quick commands...'
+                        )
                   }
                   className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm focus:outline-none placeholder:text-slate-400 select-text app-no-drag"
                 />
@@ -5406,15 +5426,23 @@ export default function App() {
                           if (txt) {
                             insertTextIntoOmnibox(txt, true);
                           } else {
-                            showQuickToast('Clipboard đang trống hoặc chưa cấp quyền đọc.');
+                            showQuickToast(
+                              t(
+                                'Clipboard đang trống hoặc chưa cấp quyền đọc.',
+                                'Clipboard is empty or permission not granted.'
+                              )
+                            );
                           }
                         });
                       }}
-                      title="Dán link từ bên ngoài và truy cập ngay (Ctrl+Shift+V)"
+                      title={t(
+                        'Dán link từ bên ngoài và truy cập ngay (Ctrl+Shift+V)',
+                        'Paste URL from clipboard and go (Ctrl+Shift+V)'
+                      )}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 transition-colors whitespace-nowrap"
                     >
                       <ClipboardPaste className="w-3 h-3" />
-                      <span className="hidden sm:inline">Dán & đi</span>
+                      <span className="hidden sm:inline">{t('Dán & đi', 'Paste & Go')}</span>
                     </button>
                   )}
 
@@ -5508,12 +5536,18 @@ export default function App() {
                     setOmniboxContextMenu(null);
                     void readExternalClipboardText().then((txt) => {
                       if (txt) insertTextIntoOmnibox(txt, false);
-                      else showQuickToast('Trình duyệt web chưa cấp quyền đọc Clipboard. Dùng Ctrl+V.');
+                      else
+                        showQuickToast(
+                          t(
+                            'Trình duyệt web chưa cấp quyền đọc Clipboard. Dùng Ctrl+V.',
+                            'Clipboard access blocked. Press Ctrl+V.'
+                          )
+                        );
                     });
                   }}
                   className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between"
                 >
-                  <span>Dán</span>
+                  <span>{t('Dán', 'Paste')}</span>
                   <span className="text-[10px] font-mono text-slate-400">Ctrl+V</span>
                 </button>
                 <button
@@ -5522,12 +5556,18 @@ export default function App() {
                     setOmniboxContextMenu(null);
                     void readExternalClipboardText().then((txt) => {
                       if (txt) insertTextIntoOmnibox(txt, true);
-                      else showQuickToast('Trình duyệt web chưa cấp quyền đọc Clipboard.');
+                      else
+                        showQuickToast(
+                          t(
+                            'Trình duyệt web chưa cấp quyền đọc Clipboard.',
+                            'Clipboard access not granted.'
+                          )
+                        );
                     });
                   }}
                   className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 font-medium text-sky-600 dark:text-sky-400"
                 >
-                  Dán và đi tới
+                  {t('Dán và đi tới', 'Paste & Go')}
                 </button>
                 <button
                   type="button"
@@ -5537,7 +5577,7 @@ export default function App() {
                   }}
                   className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
-                  Sao chép địa chỉ
+                  {t('Sao chép địa chỉ', 'Copy URL')}
                 </button>
                 <button
                   type="button"
@@ -5548,7 +5588,7 @@ export default function App() {
                   }}
                   className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
-                  Chọn tất cả
+                  {t('Chọn tất cả', 'Select All')}
                 </button>
               </div>
             )}
@@ -5563,7 +5603,7 @@ export default function App() {
                   {matchedSlashCommands.length > 0 && (
                     <div className="border-b border-slate-100 dark:border-slate-800 pb-1 mb-1">
                       <div className="px-3 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        <span>Lệnh nhanh Omnibox</span>
+                        <span>{t('Lệnh nhanh Omnibox', 'Omnibox Commands')}</span>
                         <span className="font-mono">↑ ↓ · Enter</span>
                       </div>
                       {matchedSlashCommands.map((cmd, idx) => (
@@ -5586,13 +5626,17 @@ export default function App() {
                               {cmd.command}
                             </span>
                             <div className="min-w-0">
-                              <p className="text-xs font-semibold truncate">{cmd.label}</p>
+                              <p className="text-xs font-semibold truncate">
+                                {lang === 'en' ? cmd.labelEn : cmd.label}
+                              </p>
                               <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                                {cmd.description}
+                                {lang === 'en' ? cmd.descriptionEn : cmd.description}
                               </p>
                             </div>
                           </div>
-                          <span className="text-[10px] font-mono text-slate-400 shrink-0">Chạy</span>
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                            {t('Chạy', 'Run')}
+                          </span>
                         </button>
                       ))}
                     </div>
@@ -5604,7 +5648,12 @@ export default function App() {
                       onMouseDown={(e) => {
                         e.preventDefault();
                         navigator.clipboard?.writeText(omniboxInstantAnswer.copyValue).catch(() => {});
-                        showQuickToast(`Đã sao chép kết quả: ${omniboxInstantAnswer.result}`);
+                        showQuickToast(
+                          t(
+                            `Đã sao chép kết quả: ${omniboxInstantAnswer.result}`,
+                            `Copied result: ${omniboxInstantAnswer.result}`
+                          )
+                        );
                         setOmniboxFocused(false);
                       }}
                       className="w-full px-3 py-2.5 flex items-center justify-between gap-3 text-left bg-sky-500/10 hover:bg-sky-500/15 border-b border-slate-200/80 dark:border-slate-800 transition-colors"
@@ -5624,7 +5673,7 @@ export default function App() {
                       </div>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-sky-600 dark:text-sky-400 shrink-0">
                         <Copy className="w-3 h-3" />
-                        Sao chép
+                        {t('Sao chép', 'Copy')}
                       </span>
                     </button>
                   )}
@@ -5691,7 +5740,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPomodoroOpen((v) => !v)}
-                title="Đồng hồ tập trung Pomodoro — Bấm để điều khiển"
+                title={t('Đồng hồ tập trung Pomodoro — Bấm để điều khiển', 'Pomodoro Focus Timer — Click to control')}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-mono font-semibold tabular-nums transition-colors ${
                   pomodoroPhase === 'focus'
                     ? pomodoroRunning
@@ -5711,8 +5760,14 @@ export default function App() {
               onClick={handleToggleLiteMode}
               title={
                 settings.liteMode
-                  ? 'Chế độ Siêu nhẹ: ĐANG BẬT (Ngủ đông tab nền & tối ưu RAM) — Bấm để tắt'
-                  : 'Bật Chế độ Siêu nhẹ — Ngủ đông tab nền & tối ưu tốc độ'
+                  ? t(
+                      'Chế độ Siêu nhẹ: ĐANG BẬT (Ngủ đông tab nền & tối ưu RAM) — Bấm để tắt',
+                      'Ultra-Lite Mode: ON (Sleeps background tabs & saves RAM) — Click to turn off'
+                    )
+                  : t(
+                      'Bật Chế độ Siêu nhẹ — Ngủ đông tab nền & tối ưu tốc độ',
+                      'Enable Ultra-Lite Mode — Sleep background tabs & boost speed'
+                    )
               }
               className={`hidden md:inline-flex items-center justify-center p-1.5 rounded-full transition-colors ${
                 settings.liteMode
@@ -5730,7 +5785,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleToggleSplitView}
-              title="Chia đôi màn hình (Split View)"
+              title={t('Chia đôi màn hình (Split View)', 'Split View')}
               className={`p-1.5 rounded-full transition-colors hidden md:inline-flex ${
                 splitTab
                   ? accent.softBg
@@ -5743,7 +5798,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setPageToolsOpen((v) => !v)}
-              title="Tiện ích nhanh (Tóm tắt AI · Lưu Offline · Xóa quảng cáo thừa · Nghe bài · Gửi tab · QR)"
+              title={t(
+                'Tiện ích nhanh (Tóm tắt AI · Lưu Offline · Xóa quảng cáo thừa · Nghe bài · Gửi tab · QR)',
+                'Quick Page Tools (AI Summary · Offline Vault · Zapper · Listen Queue · Send Tab · QR)'
+              )}
               className={`relative p-1.5 rounded-full transition-colors inline-flex items-center gap-1 ${
                 pageToolsOpen || Boolean(autoRefreshMap[activeTab.id]?.intervalSec)
                   ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 px-2'
@@ -5766,7 +5824,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setDownloadsOpen((v) => !v)}
-                title="Tệp tải xuống"
+                title={t('Tệp tải xuống', 'Downloads')}
                 className={`relative p-1.5 rounded-full transition-colors ${
                   downloadsOpen || activeDownloadCount > 0
                     ? accent.softBg

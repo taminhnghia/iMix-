@@ -13,6 +13,7 @@ import {
   Download,
   EyeOff,
   FileArchive,
+  Globe,
   KeyRound,
   Layers,
   Lock,
@@ -37,6 +38,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { SidePanelMode } from '../types/browser';
+import { LanguageSwitcher, useLanguage } from '../contexts/LanguageContext';
 
 export type BookmarkBarMode = 'newtab' | 'always' | 'hidden';
 
@@ -147,6 +149,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
   windowLabel,
   onTriggerLock,
 }) => {
+  const { t } = useLanguage();
   const [moreToolsOpen, setMoreToolsOpen] = useState(false);
 
   useEffect(() => {
@@ -165,12 +168,11 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
 
   const bookmarkModeLabel =
     bookmarkBarMode === 'always'
-      ? 'Luôn hiện'
+      ? t('Luôn hiện', 'Always on')
       : bookmarkBarMode === 'newtab'
-      ? 'Chỉ Tab mới'
-      : 'Đang ẩn';
+      ? t('Chỉ Tab mới', 'New Tab only')
+      : t('Đang ẩn', 'Hidden');
 
-  // Secondary / Power tools neatly tucked in the expandable "Công cụ nâng cao" drawer
   const moreToolsContent = (
     <div className="py-1.5 divide-y divide-slate-200/70 dark:divide-slate-800 max-h-[70vh] overflow-y-auto">
       <div className="py-1">
@@ -178,7 +180,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onCaptureScreenshot)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Camera className="w-3.5 h-3.5 text-sky-500" />
-              Chụp màn hình & Chú thích
+              {t('Chụp màn hình & Chú thích', 'Screenshot & Annotate')}
             </span>
             <span className="text-[10px] font-mono text-slate-400">Ctrl+Shift+S</span>
           </button>
@@ -186,7 +188,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
         <button type="button" onClick={() => run(onOpenMediaDownloader)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Clapperboard className="w-3.5 h-3.5 text-emerald-500" />
-            Tải Video / MP3 tích hợp
+            {t('Tải Video / MP3 tích hợp', 'Built-in Video / MP3 Saver')}
           </span>
           {detectedMediaCount > 0 ? (
             <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
@@ -197,7 +199,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
         <button type="button" onClick={() => run(onOpenSnippetsVault)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <ClipboardList className="w-3.5 h-3.5 text-sky-500" />
-            Kho Clipboard & Mẫu nhanh
+            {t('Kho Clipboard & Mẫu nhanh', 'Clipboard & Quick Snippets')}
           </span>
           <span className="text-[10px] font-mono text-slate-400">Alt+V</span>
         </button>
@@ -205,7 +207,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onOpenDropShelf)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Layers className="w-3.5 h-3.5 text-amber-500" />
-              Kệ Kéo-Thả Tạm (Drop Shelf)
+              {t('Kệ Kéo-Thả Tạm (Drop Shelf)', 'Drop Shelf')}
             </span>
             {dropShelfCount > 0 ? (
               <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
@@ -218,7 +220,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onPrintPage)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Printer className="w-3.5 h-3.5 text-slate-500" />
-              In trang
+              {t('In trang', 'Print Page')}
             </span>
             <span className="text-[10px] font-mono text-slate-400">Ctrl+P</span>
           </button>
@@ -226,7 +228,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
         <button type="button" onClick={() => run(onToggleFind)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Search className="w-3.5 h-3.5 text-slate-500" />
-            Tìm từ khóa trên trang
+            {t('Tìm từ khóa trên trang', 'Find in Page')}
           </span>
           <span className="text-[10px] font-mono text-slate-400">Ctrl+F</span>
         </button>
@@ -237,7 +239,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onOpenCommandPalette)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Search className="w-3.5 h-3.5 text-sky-500" />
-              Bảng lệnh nhanh
+              {t('Bảng lệnh nhanh', 'Command Palette')}
             </span>
             <span className="text-[10px] font-mono text-slate-400">Ctrl+K</span>
           </button>
@@ -246,47 +248,52 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onToggleVerticalTabs)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <PanelLeft className="w-3.5 h-3.5 text-indigo-500" />
-              {verticalTabs ? 'Chuyển sang Tab ngang' : 'Chuyển sang Tab dọc'}
+              {verticalTabs
+                ? t('Chuyển sang Tab ngang', 'Switch to Horizontal Tabs')
+                : t('Chuyển sang Tab dọc', 'Switch to Vertical Tabs')}
             </span>
           </button>
         )}
         <button type="button" onClick={() => run(onOpenWindowLabel)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Tag className="w-3.5 h-3.5 text-sky-500" />
-            Chú thích cửa sổ{windowLabel ? ` (${windowLabel})` : ''}
+            {t('Chú thích cửa sổ', 'Window Label')}
+            {windowLabel ? ` (${windowLabel})` : ''}
           </span>
         </button>
         <button type="button" onClick={() => run(() => onOpenPanel('customize'))} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Palette className="w-3.5 h-3.5 text-sky-500" />
-            Giao diện & Hình nền
+            {t('Giao diện & Hình nền', 'Appearance & Wallpaper')}
           </span>
         </button>
         <button type="button" onClick={() => run(onToggleDarkWeb)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Contrast className="w-3.5 h-3.5 text-violet-500" />
-            Nền tối mọi trang web
+            {t('Nền tối mọi trang web', 'Force Dark Mode')}
           </span>
-          <span className="text-[10px] text-slate-400">{darkWeb ? 'Bật' : 'Tắt'}</span>
+          <span className="text-[10px] text-slate-400">{darkWeb ? t('Bật', 'On') : t('Tắt', 'Off')}</span>
         </button>
         <button type="button" onClick={() => run(onToggleLiteMode)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Zap className="w-3.5 h-3.5 text-amber-500" />
-            Chế độ Siêu nhẹ (Lite)
+            {t('Chế độ Siêu nhẹ (Lite)', 'Ultra-Lite Mode')}
           </span>
-          <span className="text-[10px] text-slate-400">{liteMode ? 'Bật' : 'Tắt'}</span>
+          <span className="text-[10px] text-slate-400">{liteMode ? t('Bật', 'On') : t('Tắt', 'Off')}</span>
         </button>
         <button type="button" onClick={() => run(onToggleMiniAppRail)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <PanelRight className="w-3.5 h-3.5 text-sky-500" />
-            Thanh Mini-App cạnh phải
+            {t('Thanh Mini-App cạnh phải', 'Right Mini-App Rail')}
           </span>
-          <span className="text-[10px] text-slate-400">{miniAppRailVisible ? 'Hiện' : 'Ẩn'}</span>
+          <span className="text-[10px] text-slate-400">
+            {miniAppRailVisible ? t('Hiện', 'Shown') : t('Ẩn', 'Hidden')}
+          </span>
         </button>
         <button type="button" onClick={() => run(() => onOpenSettings('extensions'))} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Puzzle className="w-3.5 h-3.5 text-violet-500" />
-            Tiện ích mở rộng
+            {t('Tiện ích mở rộng', 'Extensions')}
           </span>
         </button>
       </div>
@@ -295,7 +302,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
         <button type="button" onClick={() => run(() => onOpenPanel('performance'))} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <BatteryCharging className="w-3.5 h-3.5 text-emerald-500" />
-            Hiệu suất & Quản lý tác vụ
+            {t('Hiệu suất & Quản lý tác vụ', 'Performance & Task Manager')}
           </span>
           <span className="text-[10px] font-mono text-slate-400">Shift+Esc</span>
         </button>
@@ -303,10 +310,10 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onToggleDemoMode)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Presentation className="w-3.5 h-3.5 text-emerald-500" />
-              Chia sẻ màn hình an toàn
+              {t('Chia sẻ màn hình an toàn', 'Safe Screen-Share (Demo)')}
             </span>
             <span className="text-[10px] font-mono text-slate-400">
-              {demoMode ? 'Đang bật' : 'Alt+M'}
+              {demoMode ? t('Đang bật', 'Active') : 'Alt+M'}
             </span>
           </button>
         )}
@@ -314,7 +321,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onOpenTempMail)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Mail className="w-3.5 h-3.5 text-sky-500" />
-              Email Ẩn Danh & OTP
+              {t('Email Ẩn Danh & OTP', 'Temp Mail & OTP')}
             </span>
           </button>
         )}
@@ -322,7 +329,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onOpenTabPack)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Package className="w-3.5 h-3.5 text-violet-500" />
-              Gói Tab Chia Sẻ (.imix)
+              {t('Gói Tab Chia Sẻ (.imix)', 'Shareable Tab Packs (.imix)')}
             </span>
           </button>
         )}
@@ -330,7 +337,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onOpenPomodoro)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Timer className="w-3.5 h-3.5 text-rose-500" />
-              Hẹn giờ tập trung Pomodoro
+              {t('Hẹn giờ tập trung Pomodoro', 'Pomodoro Focus Timer')}
             </span>
             <span className="text-[10px] font-mono text-slate-400">/pomo</span>
           </button>
@@ -339,7 +346,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onOpenBackup)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <FileArchive className="w-3.5 h-3.5 text-sky-500" />
-              Sao lưu & Khôi phục (.imix-backup)
+              {t('Sao lưu & Khôi phục (.imix-backup)', 'Backup & Restore (.imix-backup)')}
             </span>
             <span className="text-[10px] font-mono text-slate-400">/backup</span>
           </button>
@@ -348,7 +355,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onTriggerBossKey)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <EyeOff className="w-3.5 h-3.5 text-amber-500" />
-              Phím ẩn nhanh (Boss Key)
+              {t('Phím ẩn nhanh (Boss Key)', 'Boss Key Quick Hide')}
             </span>
             <span className="text-[10px] font-mono text-slate-400">Alt+B</span>
           </button>
@@ -356,7 +363,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
         <button type="button" onClick={() => run(onTriggerLock)} className={rowBtn}>
           <span className="inline-flex items-center gap-2.5">
             <Lock className="w-3.5 h-3.5 text-amber-500" />
-            {hasPin ? 'Khóa trình duyệt bằng PIN' : 'Thiết lập mã PIN khóa'}
+            {hasPin ? t('Khóa trình duyệt bằng PIN', 'Lock Browser with PIN') : t('Thiết lập mã PIN khóa', 'Set Browser PIN Lock')}
           </span>
           <span className="text-[10px] font-mono text-slate-400">Alt+L</span>
         </button>
@@ -364,7 +371,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button type="button" onClick={() => run(onOpenDevTools)} className={rowBtn}>
             <span className="inline-flex items-center gap-2.5">
               <Code2 className="w-3.5 h-3.5 text-slate-500" />
-              Công cụ Nhà phát triển
+              {t('Công cụ Nhà phát triển', 'Developer Tools')}
             </span>
             <span className="text-[10px] font-mono text-slate-400">Ctrl+Shift+I</span>
           </button>
@@ -375,11 +382,11 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
 
   return (
     <div className="fixed inset-0 z-50" onClick={onClose}>
-      {/* Desktop Flyout Submenu ("Công cụ nâng cao") */}
+      {/* Desktop Flyout Submenu */}
       {moreToolsOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="hidden md:block fixed top-20 right-[348px] w-[264px] rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
+          className="hidden md:block fixed top-20 right-[348px] w-[274px] rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
         >
           {moreToolsContent}
         </div>
@@ -398,7 +405,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
             className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
           >
             <Plus className="w-4 h-4 text-slate-700 dark:text-slate-200" />
-            <span className="text-[11px] font-medium">Thẻ mới</span>
+            <span className="text-[11px] font-medium whitespace-nowrap">{t('Thẻ mới', 'New Tab')}</span>
           </button>
 
           <button
@@ -407,7 +414,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
             className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
           >
             <AppWindow className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            <span className="text-[11px] font-medium">Cửa sổ mới</span>
+            <span className="text-[11px] font-medium whitespace-nowrap">{t('Cửa sổ mới', 'New Window')}</span>
           </button>
 
           <button
@@ -416,13 +423,13 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
             className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 text-violet-700 dark:text-violet-300 transition-colors shadow-2xs"
           >
             <EyeOff className="w-4 h-4" />
-            <span className="text-[11px] font-medium">Ẩn danh</span>
+            <span className="text-[11px] font-medium whitespace-nowrap">{t('Ẩn danh', 'Incognito')}</span>
           </button>
         </div>
 
         {/* 2 Clean Primary Sections */}
         <div className="flex-1 overflow-y-auto px-2.5 pb-2.5 space-y-2.5">
-          {/* SECTION 1: THIẾT YẾU */}
+          {/* SECTION 1: ESSENTIALS */}
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs divide-y divide-slate-100 dark:divide-slate-800/80">
             <button
               type="button"
@@ -439,7 +446,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
                 <span className="text-xs font-semibold truncate">{activeProfileName}</span>
               </div>
               <div className="flex items-center gap-1 shrink-0 text-[11px] text-slate-500">
-                <span>{activeProfileSignedIn ? 'Đồng bộ' : 'Cục bộ'}</span>
+                <span>{activeProfileSignedIn ? t('Đồng bộ', 'Synced') : t('Cục bộ', 'Local')}</span>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </div>
             </button>
@@ -448,7 +455,8 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               <button type="button" onClick={() => run(() => onOpenPanel('bookmarks'))} className={rowBtn}>
                 <span className="inline-flex items-center gap-2.5">
                   <Bookmark className="w-3.5 h-3.5 text-amber-500" />
-                  Dấu trang & Đọc sau{hasUnreadReadLater ? ' ·' : ''}
+                  {t('Dấu trang & Đọc sau', 'Bookmarks & Reading List')}
+                  {hasUnreadReadLater ? ' ·' : ''}
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </button>
@@ -456,7 +464,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               <button type="button" onClick={() => run(() => onOpenPanel('history'))} className={rowBtn}>
                 <span className="inline-flex items-center gap-2.5">
                   <Clock className="w-3.5 h-3.5 text-slate-500" />
-                  Nhật ký duyệt web
+                  {t('Nhật ký duyệt web', 'Browsing History')}
                 </span>
                 <span className="text-[10px] font-mono text-slate-400">Ctrl+H</span>
               </button>
@@ -464,7 +472,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               <button type="button" onClick={() => run(onOpenDownloads)} className={rowBtn}>
                 <span className="inline-flex items-center gap-2.5">
                   <Download className="w-3.5 h-3.5 text-sky-500" />
-                  Tệp đã tải xuống
+                  {t('Tệp đã tải xuống', 'Downloads')}
                 </span>
                 <span className="text-[10px] font-mono text-slate-400">Ctrl+J</span>
               </button>
@@ -472,7 +480,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               <button type="button" onClick={() => run(() => onOpenPanel('passwords'))} className={rowBtn}>
                 <span className="inline-flex items-center gap-2.5">
                   <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
-                  Mật khẩu & Tự điền
+                  {t('Mật khẩu & Tự điền', 'Passwords & Autofill')}
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </button>
@@ -480,20 +488,20 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               <button type="button" onClick={() => run(() => onOpenSettings('privacy'))} className={rowBtn}>
                 <span className="inline-flex items-center gap-2.5">
                   <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                  Xóa dữ liệu duyệt web
+                  {t('Xóa dữ liệu duyệt web', 'Clear Browsing Data')}
                 </span>
                 <span className="text-[10px] font-mono text-slate-400">Ctrl+Shift+Del</span>
               </button>
             </div>
           </div>
 
-          {/* SECTION 2: HIỂN THỊ & CÔNG CỤ NÂNG CAO */}
+          {/* SECTION 2: DISPLAY & MORE TOOLS */}
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs divide-y divide-slate-100 dark:divide-slate-800/80">
             {/* Compact Zoom + Fullscreen Strip */}
             <div className="px-3 py-1.5 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
                 <Search className="w-3.5 h-3.5 text-slate-500" />
-                Thu phóng
+                {t('Thu phóng', 'Zoom')}
               </span>
               <div className="flex items-center gap-1">
                 <button
@@ -506,7 +514,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
                 <button
                   type="button"
                   onClick={() => onZoomChange(100)}
-                  title="Đặt lại 100%"
+                  title={t('Đặt lại 100%', 'Reset to 100%')}
                   className="px-2 py-0.5 rounded-lg text-[11px] font-mono font-semibold tabular-nums hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   {zoomPercent}%
@@ -522,7 +530,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
                 <button
                   type="button"
                   onClick={() => run(onToggleFocusMode)}
-                  title="Chế độ Tập trung toàn màn hình"
+                  title={t('Chế độ Tập trung toàn màn hình', 'Fullscreen Focus Mode')}
                   className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
@@ -530,15 +538,24 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               </div>
             </div>
 
+            {/* Language Switcher Row */}
+            <div className="px-3 py-1.5 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200">
+                <Globe className="w-3.5 h-3.5 text-sky-500" />
+                {t('Ngôn ngữ', 'Language')}
+              </span>
+              <LanguageSwitcher variant="menu" />
+            </div>
+
             <div className="py-1">
               {onToggleCompactChrome && (
                 <button type="button" onClick={() => run(onToggleCompactChrome)} className={rowBtn}>
                   <span className="inline-flex items-center gap-2.5">
                     <Minimize2 className="w-3.5 h-3.5 text-sky-500" />
-                    Giao diện siêu gọn
+                    {t('Giao diện siêu gọn', 'Compact UI')}
                   </span>
                   <span className="text-[11px] font-medium text-sky-600 dark:text-sky-400">
-                    {compactChrome ? 'Đang bật' : 'Tắt'}
+                    {compactChrome ? t('Đang bật', 'On') : t('Tắt', 'Off')}
                   </span>
                 </button>
               )}
@@ -547,7 +564,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
                 <button type="button" onClick={() => run(onCycleBookmarkBarMode)} className={rowBtn}>
                   <span className="inline-flex items-center gap-2.5">
                     <Bookmark className="w-3.5 h-3.5 text-amber-500" />
-                    Thanh Dấu trang
+                    {t('Thanh Dấu trang', 'Bookmarks Bar')}
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     {bookmarkModeLabel}
@@ -559,7 +576,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
                 <button type="button" onClick={() => run(onOpenPageTools)} className={rowBtn}>
                   <span className="inline-flex items-center gap-2.5">
                     <Sparkles className="w-3.5 h-3.5 text-sky-500" />
-                    Tiện ích nhanh (AI · Offline · Zapper)
+                    {t('Tiện ích nhanh (AI · Offline · Zapper)', 'Quick Tools (AI · Offline · Zapper)')}
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
@@ -575,7 +592,7 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
               >
                 <span className="inline-flex items-center gap-2.5">
                   <PanelLeft className="w-3.5 h-3.5 text-slate-500" />
-                  Công cụ nâng cao
+                  {t('Công cụ nâng cao', 'More Tools')}
                 </span>
                 <ChevronRight
                   className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
@@ -598,28 +615,28 @@ export const BrowserMenuPopover: React.FC<BrowserMenuPopoverProps> = ({
           <button
             type="button"
             onClick={() => run(() => onOpenSettings())}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors whitespace-nowrap"
           >
             <Settings className="w-3.5 h-3.5" />
-            Cài đặt
+            {t('Cài đặt', 'Settings')}
           </button>
 
           {onOpenLanding && (
             <button
               type="button"
               onClick={() => run(onOpenLanding)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-sky-700 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/60 transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-sky-700 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/60 transition-colors whitespace-nowrap"
             >
-              Trang sản phẩm
+              {t('Trang sản phẩm', 'Product Page')}
             </button>
           )}
 
           <button
             type="button"
             onClick={() => run(() => onOpenSettings('about'))}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
           >
-            Giới thiệu
+            {t('Giới thiệu', 'About')}
           </button>
         </div>
       </div>

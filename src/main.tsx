@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { LanguageProvider } from './contexts/LanguageContext.tsx';
 import './index.css';
 
 // Ignore noisy unhandled errors injected by third-party browser extensions (e.g. MetaMask inpage.js)
@@ -69,6 +70,8 @@ if (
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
-    <App />
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
   </ErrorBoundary>
 );

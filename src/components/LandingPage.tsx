@@ -29,6 +29,7 @@ import { ImixLogo, IMIX_DOMAIN, IMIX_WEBSITE_URL } from './ImixLogo';
 import { LandingBrowserPreview } from './LandingBrowserPreview';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useLatestImixRelease } from '../lib/releases';
+import { LanguageSwitcher, useLanguage } from '../contexts/LanguageContext';
 
 type PlatformId = 'windows' | 'macos-arm' | 'macos-intel' | 'android' | 'ios';
 
@@ -49,79 +50,122 @@ function detectInitialPlatform(): PlatformId {
   return 'windows';
 }
 
-const COMPARISON_ROWS: Array<{
-  capability: string;
-  imix: string;
-  defaultBrowser: string;
-  imixIncluded: boolean;
-  defaultIncluded: boolean;
-}> = [
-  {
-    capability: 'Chặn quảng cáo & YouTube Ads ngay tầng mạng',
-    imix: 'Tích hợp sẵn, không cần cài thêm tiện ích',
-    defaultBrowser: 'Cần cài tiện ích bên thứ ba',
-    imixIncluded: true,
-    defaultIncluded: false,
-  },
-  {
-    capability: 'Chia đôi màn hình đồng bộ cuộn & Gói Tab .imix',
-    imix: 'Có sẵn trên thanh công cụ, chia sẻ 1 chạm',
-    defaultBrowser: 'Phải tách cửa sổ thủ công',
-    imixIncluded: true,
-    defaultIncluded: false,
-  },
-  {
-    capability: 'Email Ẩn Danh tạo tức thì & tự bắt mã OTP',
-    imix: 'Tích hợp ngay cạnh thanh địa chỉ',
-    defaultBrowser: 'Không hỗ trợ sẵn',
-    imixIncluded: true,
-    defaultIncluded: false,
-  },
-  {
-    capability: 'Chế độ Demo Mode (Alt+M) che số dư & ẩn tab',
-    imix: 'Bật tức thì khi họp online hoặc quay màn hình',
-    defaultBrowser: 'Không hỗ trợ sẵn',
-    imixIncluded: true,
-    defaultIncluded: false,
-  },
-  {
-    capability: 'Đa hồ sơ tách biệt Cookie kèm IP Proxy độc lập',
-    imix: 'Tách riêng từng hồ sơ, đổi trong 1 chạm',
-    defaultBrowser: 'Chỉ hỗ trợ tách hồ sơ cơ bản',
-    imixIncluded: true,
-    defaultIncluded: false,
-  },
-  {
-    capability: 'Tương thích website ngân hàng, thương mại điện tử & web app',
-    imix: 'Nhân Chromium 100% chuẩn web hiện đại',
-    defaultBrowser: 'Hỗ trợ chuẩn web',
-    imixIncluded: true,
-    defaultIncluded: true,
-  },
-];
-
-const FAQ_ITEMS = [
-  {
-    q: 'iMix Browser có miễn phí hoàn toàn không?',
-    a: 'Hoàn toàn miễn phí trên tất cả nền tảng Windows, macOS, Android, iOS và phiên bản Web. Toàn bộ công cụ như chặn quảng cáo, chia đôi màn hình, Email Ẩn Danh và đồng bộ đám mây đều mở sẵn.',
-  },
-  {
-    q: 'Các trang ngân hàng, thuế điện tử và ứng dụng công việc có chạy ổn định không?',
-    a: 'Có. Phiên bản cài đặt cho Windows và macOS sử dụng nhân Chromium hiện đại, đảm bảo độ tương thích đầy đủ với cổng ngân hàng, Shopee, Zalo Web, Google Workspace, Figma và hệ thống nội bộ doanh nghiệp.',
-  },
-  {
-    q: 'Dữ liệu mật khẩu và dấu trang đồng bộ được bảo vệ như thế nào?',
-    a: 'Dữ liệu đồng bộ gắn chặt với tài khoản riêng của bạn và kho mật khẩu được mã hóa AES-256 mở khóa bằng mã PIN cá nhân. Bạn cũng có thể đốt sạch cookie chỉ riêng một trang web bất kỳ lúc nào.',
-  },
-  {
-    q: 'Phiên bản máy tính có tự động cập nhật khi có bản mới không?',
-    a: 'Có. iMix trên Windows và macOS tích hợp cơ chế kiểm tra và tải bản cập nhật gọn nhẹ ở nền, giúp bạn luôn dùng phiên bản nhanh và an toàn nhất mà không cần tải lại bộ cài thủ công.',
-  },
-];
-
 export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => {
+  const { t } = useLanguage();
   const { isInstallable, install } = usePWAInstall();
   const release = useLatestImixRelease();
+
+  const comparisonRows = [
+    {
+      capability: t(
+        'Chặn quảng cáo & YouTube Ads ngay tầng mạng',
+        'Network-level Ad & YouTube Ad Blocking'
+      ),
+      imix: t(
+        'Tích hợp sẵn, không cần cài thêm tiện ích',
+        'Built-in natively, no extensions needed'
+      ),
+      defaultBrowser: t('Cần cài tiện ích bên thứ ba', 'Requires third-party extensions'),
+      imixIncluded: true,
+      defaultIncluded: false,
+    },
+    {
+      capability: t(
+        'Chia đôi màn hình đồng bộ cuộn & Gói Tab .imix',
+        'Scroll-Synced Split View & .imix Tab Packs'
+      ),
+      imix: t(
+        'Có sẵn trên thanh công cụ, chia sẻ 1 chạm',
+        'Built into the toolbar with 1-click sharing'
+      ),
+      defaultBrowser: t('Phải tách cửa sổ thủ công', 'Manual window resizing only'),
+      imixIncluded: true,
+      defaultIncluded: false,
+    },
+    {
+      capability: t(
+        'Email Ẩn Danh tạo tức thì & tự bắt mã OTP',
+        'Instant Disposable Temp Mail & Auto-OTP'
+      ),
+      imix: t('Tích hợp ngay cạnh thanh địa chỉ', 'Right next to the address bar'),
+      defaultBrowser: t('Không hỗ trợ sẵn', 'Not built in'),
+      imixIncluded: true,
+      defaultIncluded: false,
+    },
+    {
+      capability: t(
+        'Chế độ Demo Mode (Alt+M) che số dư & ẩn tab',
+        'Demo Mode (Alt+M) to blur balances & hide tabs'
+      ),
+      imix: t(
+        'Bật tức thì khi họp online hoặc quay màn hình',
+        'Instant toggle for live meetings & recordings'
+      ),
+      defaultBrowser: t('Không hỗ trợ sẵn', 'Not built in'),
+      imixIncluded: true,
+      defaultIncluded: false,
+    },
+    {
+      capability: t(
+        'Đa hồ sơ tách biệt Cookie kèm IP Proxy độc lập',
+        'Multi-Profile Cookie Isolation & Per-Profile Proxy'
+      ),
+      imix: t('Tách riêng từng hồ sơ, đổi trong 1 chạm', 'Fully isolated profiles with 1-click switch'),
+      defaultBrowser: t('Chỉ hỗ trợ tách hồ sơ cơ bản', 'Basic profile separation only'),
+      imixIncluded: true,
+      defaultIncluded: false,
+    },
+    {
+      capability: t(
+        'Tương thích website ngân hàng, thương mại điện tử & web app',
+        'Full compatibility with banking, e-commerce & web apps'
+      ),
+      imix: t('Nhân Chromium 100% chuẩn web hiện đại', '100% modern Chromium web engine'),
+      defaultBrowser: t('Hỗ trợ chuẩn web', 'Standard web support'),
+      imixIncluded: true,
+      defaultIncluded: true,
+    },
+  ];
+
+  const faqItems = [
+    {
+      q: t('iMix Browser có miễn phí hoàn toàn không?', 'Is iMix Browser completely free?'),
+      a: t(
+        'Hoàn toàn miễn phí trên tất cả nền tảng Windows, macOS, Android, iOS và phiên bản Web. Toàn bộ công cụ như chặn quảng cáo, chia đôi màn hình, Email Ẩn Danh và đồng bộ đám mây đều mở sẵn.',
+        'Yes—100% free across Windows, macOS, Android, iOS, and Web. Ad blocking, Split View, Temp Mail, and Cloud Sync are all unlocked out of the box.'
+      ),
+    },
+    {
+      q: t(
+        'Các trang ngân hàng, thuế điện tử và ứng dụng công việc có chạy ổn định không?',
+        'Do banking sites, tax portals, and work web apps run smoothly?'
+      ),
+      a: t(
+        'Có. Phiên bản cài đặt cho Windows và macOS sử dụng nhân Chromium hiện đại, đảm bảo độ tương thích đầy đủ với cổng ngân hàng, Shopee, Zalo Web, Google Workspace, Figma và hệ thống nội bộ doanh nghiệp.',
+        'Yes. Desktop builds for Windows and macOS run on modern Chromium, ensuring seamless compatibility with banking portals, Google Workspace, Figma, Slack, and enterprise tools.'
+      ),
+    },
+    {
+      q: t(
+        'Dữ liệu mật khẩu và dấu trang đồng bộ được bảo vệ như thế nào?',
+        'How are synced passwords and bookmarks protected?'
+      ),
+      a: t(
+        'Dữ liệu đồng bộ gắn chặt với tài khoản riêng của bạn và kho mật khẩu được mã hóa AES-256 mở khóa bằng mã PIN cá nhân. Bạn cũng có thể đốt sạch cookie chỉ riêng một trang web bất kỳ lúc nào.',
+        'Synced data stays bound to your private account, and the password vault uses AES-256 encryption unlocked only with your personal PIN. You can also burn cookies for any single site in one click.'
+      ),
+    },
+    {
+      q: t(
+        'Phiên bản máy tính có tự động cập nhật khi có bản mới không?',
+        'Does the desktop app update automatically?'
+      ),
+      a: t(
+        'Có. iMix trên Windows và macOS tích hợp cơ chế kiểm tra và tải bản cập nhật gọn nhẹ ở nền, giúp bạn luôn dùng phiên bản nhanh và an toàn nhất mà không cần tải lại bộ cài thủ công.',
+        'Yes. iMix for Windows and macOS checks and installs lightweight updates silently in the background so you stay fast and secure without manual reinstalls.'
+      ),
+    },
+  ];
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>(detectInitialPlatform);
   const [osMenuOpen, setOsMenuOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -149,36 +193,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
     {
       id: 'windows',
       label: 'Windows 10 / 11',
-      sublabel: `Phiên bản v${release.version} · 64-bit (.exe)`,
-      ctaLabel: `Tải cho Windows`,
+      sublabel: t(`Phiên bản v${release.version} · 64-bit (.exe)`, `Version v${release.version} · 64-bit (.exe)`),
+      ctaLabel: t('Tải cho Windows', 'Download for Windows'),
       downloadUrl: release.windowsExeUrl,
     },
     {
       id: 'macos-arm',
       label: 'macOS (Apple Silicon)',
-      sublabel: `Phiên bản v${release.version} · Chip M1–M4 (.dmg)`,
-      ctaLabel: `Tải cho macOS`,
+      sublabel: t(`Phiên bản v${release.version} · Chip M1–M4 (.dmg)`, `Version v${release.version} · M1–M4 (.dmg)`),
+      ctaLabel: t('Tải cho macOS', 'Download for macOS'),
       downloadUrl: release.macArmDmgUrl,
     },
     {
       id: 'macos-intel',
-      label: 'macOS (Chip Intel)',
-      sublabel: `Phiên bản v${release.version} · Mac Intel x64 (.dmg)`,
-      ctaLabel: `Tải cho Mac Intel`,
+      label: t('macOS (Chip Intel)', 'macOS (Intel)'),
+      sublabel: t(`Phiên bản v${release.version} · Mac Intel x64 (.dmg)`, `Version v${release.version} · Intel x64 (.dmg)`),
+      ctaLabel: t('Tải cho Mac Intel', 'Download for Intel Mac'),
       downloadUrl: release.macIntelDmgUrl,
     },
     {
       id: 'android',
       label: 'Android',
-      sublabel: `Phiên bản v${release.version} · File .apk & cài 1 chạm`,
-      ctaLabel: `Tải cho Android`,
+      sublabel: t(`Phiên bản v${release.version} · File .apk & cài 1 chạm`, `Version v${release.version} · .apk & 1-tap PWA`),
+      ctaLabel: t('Tải cho Android', 'Download for Android'),
       downloadUrl: release.androidApkUrl,
     },
     {
       id: 'ios',
       label: 'iPhone & iPad',
-      sublabel: `Phiên bản v${release.version} · Cài trực tiếp qua Safari`,
-      ctaLabel: 'Cài cho iPhone & iPad',
+      sublabel: t(`Phiên bản v${release.version} · Cài trực tiếp qua Safari`, `Version v${release.version} · Install via Safari`),
+      ctaLabel: t('Cài cho iPhone & iPad', 'Install on iPhone & iPad'),
     },
   ];
 
@@ -306,8 +350,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
     onClick: () => void;
   }> = [
     {
-      title: 'Chia đôi màn hình & Gói Tab .imix',
-      desc: 'Đối chiếu song song đồng bộ cuộn và chia sẻ cả bộ tab trong 1 chạm',
+      title: t('Chia đôi màn hình & Gói Tab .imix', 'Split View & .imix Tab Packs'),
+      desc: t(
+        'Đối chiếu song song đồng bộ cuộn và chia sẻ cả bộ tab trong 1 chạm',
+        'Scroll-synced side-by-side browsing and 1-click tab bundle sharing'
+      ),
       icon: Columns2,
       tone: 'cyan',
       onClick: () => {
@@ -317,8 +364,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
       },
     },
     {
-      title: 'Email Ẩn Danh & Tự bắt OTP',
-      desc: 'Tạo địa chỉ email phụ trong 1 giây, tự tách sẵn mã xác thực',
+      title: t('Email Ẩn Danh & Tự bắt OTP', 'Temp Mail & Auto-OTP'),
+      desc: t(
+        'Tạo địa chỉ email phụ trong 1 giây, tự tách sẵn mã xác thực',
+        'Spin up a disposable inbox in 1 second with automatic OTP detection'
+      ),
       icon: Mail,
       tone: 'blue',
       onClick: () => {
@@ -328,8 +378,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
       },
     },
     {
-      title: 'Chế độ Demo Mode (Alt+M)',
-      desc: 'Ẩn thanh dấu trang, che tên tab và làm mờ số liệu nhạy cảm',
+      title: t('Chế độ Demo Mode (Alt+M)', 'Demo Mode (Alt+M)'),
+      desc: t(
+        'Ẩn thanh dấu trang, che tên tab và làm mờ số liệu nhạy cảm',
+        'Hide bookmarks, mask tab titles, and blur sensitive figures live'
+      ),
       icon: EyeOff,
       tone: 'violet',
       onClick: () => {
@@ -339,8 +392,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
       },
     },
     {
-      title: 'Ghi chú Video & Đa hồ sơ',
-      desc: 'Lưu mốc giờ YouTube Alt+N và tách riêng Cookie từng hồ sơ',
+      title: t('Ghi chú Video & Đa hồ sơ', 'Video Notes & Multi-Profiles'),
+      desc: t(
+        'Lưu mốc giờ YouTube Alt+N và tách riêng Cookie từng hồ sơ',
+        'Save YouTube timestamps (Alt+N) and isolate cookies per profile'
+      ),
       icon: PlayCircle,
       tone: 'cyan',
       onClick: () => scrollToSection('tinh-nang'),
@@ -403,7 +459,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
 
           {/* Zone 2: Executive Desktop Navigation with 3-Tone Hover & Interactive Features Panel */}
           <nav
-            aria-label="Điều hướng chính"
+            aria-label={t('Điều hướng chính', 'Primary navigation')}
             className="hidden md:flex items-center gap-1.5 text-sm font-medium"
           >
             {/* 1. Tổng quan — Tone 1: Cyan */}
@@ -416,7 +472,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   : 'text-slate-600 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/[0.07] dark:hover:bg-cyan-400/[0.09]'
               }`}
             >
-              <span>Tổng quan</span>
+              <span>{t('Tổng quan', 'Overview')}</span>
               <span
                 aria-hidden="true"
                 className={`pointer-events-none absolute left-3.5 right-3.5 bottom-1 h-[2px] rounded-full bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-500 origin-left transition-transform duration-200 ${
@@ -445,7 +501,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     : 'text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-sky-300 hover:bg-blue-600/[0.07] dark:hover:bg-blue-500/[0.10]'
                 }`}
               >
-                <span>Tính năng</span>
+                <span>{t('Tính năng', 'Features')}</span>
                 <ChevronDown
                   className={`w-3.5 h-3.5 transition-transform duration-150 ${
                     featuresMenuOpen
@@ -504,14 +560,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
 
                     <div className="px-4 py-2.5 bg-slate-50/90 dark:bg-slate-950/60 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs">
                       <span className="text-slate-500 dark:text-slate-400">
-                        Tất cả tích hợp sẵn trên nhân Chromium
+                        {t(
+                          'Tất cả tích hợp sẵn trên nhân Chromium',
+                          'All built natively on modern Chromium'
+                        )}
                       </span>
                       <button
                         type="button"
                         onClick={() => scrollToSection('tinh-nang')}
                         className="font-semibold text-blue-600 dark:text-sky-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors inline-flex items-center gap-1"
                       >
-                        <span>Xem toàn bộ tính năng</span>
+                        <span>{t('Xem toàn bộ tính năng', 'Explore all features')}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -530,7 +589,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   : 'text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-600/[0.07] dark:hover:bg-blue-500/[0.10]'
               }`}
             >
-              <span>Bảo mật</span>
+              <span>{t('Bảo mật', 'Security')}</span>
               <span
                 aria-hidden="true"
                 className={`pointer-events-none absolute left-3.5 right-3.5 bottom-1 h-[2px] rounded-full bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-500 origin-left transition-transform duration-200 ${
@@ -551,7 +610,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   : 'text-slate-600 dark:text-slate-300 hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/[0.07] dark:hover:bg-violet-500/[0.10]'
               }`}
             >
-              <span>So sánh</span>
+              <span>{t('So sánh', 'Compare')}</span>
               <span
                 aria-hidden="true"
                 className={`pointer-events-none absolute left-3.5 right-3.5 bottom-1 h-[2px] rounded-full bg-gradient-to-r from-blue-600 via-indigo-500 to-violet-600 origin-left transition-transform duration-200 ${
@@ -572,7 +631,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   : 'text-slate-600 dark:text-slate-300 hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/[0.07] dark:hover:bg-violet-500/[0.10]'
               }`}
             >
-              <span>Tải xuống</span>
+              <span>{t('Tải xuống', 'Download')}</span>
               <span
                 aria-hidden="true"
                 className={`pointer-events-none absolute left-3.5 right-3.5 bottom-1 h-[2px] rounded-full bg-gradient-to-r from-cyan-400 via-blue-600 to-violet-600 origin-left transition-transform duration-200 ${
@@ -584,21 +643,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             </button>
           </nav>
 
-          {/* Zone 3: Single Primary 3-Tone Action + Mobile Drawer Button */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Compact VI/EN Switcher + Primary Action + Mobile Drawer Button */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <LanguageSwitcher variant="landing" />
+
             <button
               type="button"
               onClick={() => onLaunchBrowser()}
               className="group inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 text-white text-xs sm:text-sm font-semibold shadow-[0_8px_22px_-8px_rgba(37,99,235,0.55)] hover:shadow-[0_12px_28px_-8px_rgba(99,102,241,0.65)] transition-all duration-200 whitespace-nowrap shrink-0"
             >
-              <span>Mở iMix Web</span>
+              <span>{t('Mở iMix Web', 'Open iMix Web')}</span>
               <ArrowRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
             </button>
 
             <button
               type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
-              aria-label={mobileNavOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+              aria-label={
+                mobileNavOpen
+                  ? t('Đóng menu điều hướng', 'Close navigation menu')
+                  : t('Mở menu điều hướng', 'Open navigation menu')
+              }
               aria-expanded={mobileNavOpen}
               className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-sky-400 hover:border-blue-300 dark:hover:border-blue-800 transition-colors"
             >
@@ -613,11 +678,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             <div className="grid grid-cols-1 gap-1">
               {(
                 [
-                  { id: 'tong-quan', label: 'Tổng quan', tone: 'hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/10' },
-                  { id: 'tinh-nang', label: 'Tính năng tích hợp', tone: 'hover:text-blue-700 dark:hover:text-sky-300 hover:bg-blue-600/10' },
-                  { id: 'bao-mat', label: 'Bảo mật & Riêng tư', tone: 'hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-600/10' },
-                  { id: 'so-sanh', label: 'So sánh thực tế', tone: 'hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/10' },
-                  { id: 'tai-xuong', label: 'Tải xuống đa nền tảng', tone: 'hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/10' },
+                  { id: 'tong-quan', label: t('Tổng quan', 'Overview'), tone: 'hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/10' },
+                  { id: 'tinh-nang', label: t('Tính năng tích hợp', 'Built-in Features'), tone: 'hover:text-blue-700 dark:hover:text-sky-300 hover:bg-blue-600/10' },
+                  { id: 'bao-mat', label: t('Bảo mật & Riêng tư', 'Security & Privacy'), tone: 'hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-600/10' },
+                  { id: 'so-sanh', label: t('So sánh thực tế', 'Comparison'), tone: 'hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/10' },
+                  { id: 'tai-xuong', label: t('Tải xuống đa nền tảng', 'Downloads'), tone: 'hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-600/10' },
                 ] as const
               ).map((item) => {
                 const isActive = activeSection === item.id;
@@ -687,7 +752,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               {/* Quiet unboxed metadata line (Zero-Pill Discipline) */}
               <div className="flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                 <span className="font-mono font-medium text-blue-600 dark:text-sky-400 tabular-nums">
-                  Phiên bản v{release.version}
+                  {t(`Phiên bản v${release.version}`, `Release v${release.version}`)}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>Windows</span>
@@ -698,11 +763,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               </div>
 
               <h1 className="mt-5 font-display font-bold text-slate-950 dark:text-white text-[clamp(2.35rem,5vw,4.15rem)] leading-[1.06] tracking-[-0.035em] text-balance">
-                Trình duyệt tinh gọn cho công việc tốc độ cao.
+                {t(
+                  'Trình duyệt tinh gọn cho công việc tốc độ cao.',
+                  'A streamlined browser built for high-speed work.'
+                )}
               </h1>
 
               <p className="mt-6 text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">
-                iMix Browser kết hợp nhân Chromium siêu nhẹ với bộ công cụ thiết yếu tích hợp sẵn: chặn quảng cáo sạch sẽ, chia đôi màn hình đồng bộ cuộn, Email Ẩn Danh bắt OTP và đa hồ sơ tách biệt cookie.
+                {t(
+                  'iMix Browser kết hợp nhân Chromium siêu nhẹ với bộ công cụ thiết yếu tích hợp sẵn: chặn quảng cáo sạch sẽ, chia đôi màn hình đồng bộ cuộn, Email Ẩn Danh bắt OTP và đa hồ sơ tách biệt cookie.',
+                  'iMix Browser pairs a lightweight Chromium core with essential built-in tools: clean ad blocking, scroll-synced Split View, instant Temp Mail with auto-OTP, and isolated multi-profiles.'
+                )}
               </p>
 
               {/* Single Dominant Primary Split CTA + Quiet Secondary */}
@@ -731,7 +802,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   <button
                     type="button"
                     onClick={() => setOsMenuOpen((v) => !v)}
-                    aria-label="Chọn hệ điều hành khác"
+                    aria-label={t('Chọn hệ điều hành khác', 'Choose another operating system')}
                     aria-expanded={osMenuOpen}
                     className="inline-flex items-center justify-center px-3.5 rounded-r-xl bg-violet-600 hover:bg-violet-500 border-l border-white/20 text-white shadow-[0_12px_28px_-10px_rgba(99,102,241,0.5)] transition-colors"
                   >
@@ -777,13 +848,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   onClick={() => onLaunchBrowser()}
                   className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-sm sm:text-base font-semibold transition-colors whitespace-nowrap shrink-0"
                 >
-                  <span>Trải nghiệm bản Web</span>
+                  <span>{t('Trải nghiệm bản Web', 'Launch Web App')}</span>
                   <ArrowUpRight className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                 </button>
               </div>
 
               <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-                Miễn phí hoàn toàn · Tự động cập nhật trên Windows & macOS · Không yêu cầu thẻ tín dụng
+                {t(
+                  'Miễn phí hoàn toàn · Tự động cập nhật trên Windows & macOS · Không yêu cầu thẻ tín dụng',
+                  '100% Free · Auto-updates on Windows & macOS · No credit card required'
+                )}
               </p>
             </div>
 
@@ -799,7 +873,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   100%
                 </p>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Nhân Chromium tương thích ngân hàng, Shopee & web app
+                  {t(
+                    'Nhân Chromium tương thích ngân hàng, Shopee & web app',
+                    'Chromium engine compatible with banking, commerce & web apps'
+                  )}
                 </p>
               </div>
               <div>
@@ -807,23 +884,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   AES-256
                 </p>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Mã hóa kho mật khẩu đầu cuối bảo vệ bằng mã PIN riêng
+                  {t(
+                    'Mã hóa kho mật khẩu đầu cuối bảo vệ bằng mã PIN riêng',
+                    'End-to-end encrypted password vault protected by your personal PIN'
+                  )}
                 </p>
               </div>
               <div>
                 <p className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-slate-950 dark:text-white tabular-nums">
-                  15 phút
+                  {t('15 phút', '15 min')}
                 </p>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Tự động ngủ đông tab nền giúp giảm tiêu thụ RAM và pin
+                  {t(
+                    'Tự động ngủ đông tab nền giúp giảm tiêu thụ RAM và pin',
+                    'Automatic background tab sleeping cuts RAM & battery drain'
+                  )}
                 </p>
               </div>
               <div>
                 <p className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-slate-950 dark:text-white tabular-nums">
-                  4 nền tảng
+                  {t('4 nền tảng', '4 platforms')}
                 </p>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Đồng bộ dấu trang, ghi chú và phiên làm việc tức thì
+                  {t(
+                    'Đồng bộ dấu trang, ghi chú và phiên làm việc tức thì',
+                    'Instant sync for bookmarks, notes, and active sessions'
+                  )}
                 </p>
               </div>
             </div>
@@ -838,13 +924,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
           <div className="max-w-6xl mx-auto px-5 sm:px-6 space-y-14">
             <div className="max-w-2xl space-y-3">
               <p className="text-sm font-semibold text-blue-600 dark:text-sky-400">
-                Công cụ làm việc tích hợp sẵn
+                {t('Công cụ làm việc tích hợp sẵn', 'Built-in productivity suite')}
               </p>
               <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] text-slate-950 dark:text-white text-balance">
-                Thay thế hàng loạt tiện ích rời rạc bằng một trình duyệt duy nhất.
+                {t(
+                  'Thay thế hàng loạt tiện ích rời rạc bằng một trình duyệt duy nhất.',
+                  'Replace a stack of scattered extensions with one cohesive browser.'
+                )}
               </h2>
               <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                Mọi thao tác lặp lại hằng ngày từ đối chiếu tài liệu, nhận mã OTP đến ghi chú bài giảng đều được thiết kế gọn ngay trên khung trình duyệt.
+                {t(
+                  'Mọi thao tác lặp lại hằng ngày từ đối chiếu tài liệu, nhận mã OTP đến ghi chú bài giảng đều được thiết kế gọn ngay trên khung trình duyệt.',
+                  'Everyday workflows—from side-by-side reviews and OTP capture to timestamped video notes—live neatly inside the browser frame.'
+                )}
               </p>
             </div>
 
@@ -860,17 +952,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     <Columns2 className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                   </div>
                   <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
-                    Chia đôi màn hình đồng bộ cuộn & Gói Tab .imix
+                    {t(
+                      'Chia đôi màn hình đồng bộ cuộn & Gói Tab .imix',
+                      'Scroll-Synced Split View & .imix Tab Packs'
+                    )}
                   </h3>
                   <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                    Đặt hai trang web cạnh nhau ngay trong một cửa sổ để đối chiếu hợp đồng, báo giá hoặc dịch tài liệu song song. Khi hoàn tất nghiên cứu, đóng gói toàn bộ bộ tab thành một file <span className="font-mono text-slate-800 dark:text-slate-200">.imix</span> gửi cho đồng đội mở lên trong 1 cú nhấp.
+                    {t(
+                      'Đặt hai trang web cạnh nhau ngay trong một cửa sổ để đối chiếu hợp đồng, báo giá hoặc dịch tài liệu song song. Khi hoàn tất nghiên cứu, đóng gói toàn bộ bộ tab thành một file .imix gửi cho đồng đội mở lên trong 1 cú nhấp.',
+                      'Place two websites side by side in a single window to compare contracts, quotes, or translations. When research is done, export the entire tab set as a .imix file your teammates can open in one click.'
+                    )}
                   </p>
                   <button
                     type="button"
                     onClick={() => onLaunchBrowser('tabpack')}
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline pt-1"
                   >
-                    <span>Dùng thử Gói Tab .imix</span>
+                    <span>{t('Dùng thử Gói Tab .imix', 'Try .imix Tab Packs')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -879,7 +977,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   {!imgFailed.workspace ? (
                     <img
                       src={WORKSPACE_IMG}
-                      alt="Không gian làm việc tối giản với máy tính chạy iMix Browser"
+                      alt={t(
+                        'Không gian làm việc tối giản với máy tính chạy iMix Browser',
+                        'Minimalist workspace desk running iMix Browser'
+                      )}
                       referrerPolicy="no-referrer"
                       onError={() => setImgFailed((prev) => ({ ...prev, workspace: true }))}
                       className="w-full h-full object-cover"
@@ -902,25 +1003,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     <Mail className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                   </div>
                   <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
-                    Email Ẩn Danh tạo trong 1 giây & tự bắt mã OTP
+                    {t(
+                      'Email Ẩn Danh tạo trong 1 giây & tự bắt mã OTP',
+                      '1-Second Disposable Email & Auto-OTP Catcher'
+                    )}
                   </h3>
                   <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Giữ hộp thư chính không còn thư rác mỗi khi đăng ký dùng thử phần mềm hoặc tải tài liệu. Hộp thư tự cập nhật mỗi 8 giây và nổi bật ngay mã xác thực OTP để sao chép tức thì.
+                    {t(
+                      'Giữ hộp thư chính không còn thư rác mỗi khi đăng ký dùng thử phần mềm hoặc tải tài liệu. Hộp thư tự cập nhật mỗi 8 giây và nổi bật ngay mã xác thực OTP để sao chép tức thì.',
+                      'Keep spam out of your real inbox when signing up for trials or downloads. Your temporary inbox polls every 8 seconds and highlights incoming OTP codes for instant copy.'
+                    )}
                   </p>
                 </div>
 
                 <div className="space-y-5 pt-6 border-t border-slate-200/80 dark:border-slate-800">
                   <div className="space-y-2 text-sm">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">Thời gian khởi tạo</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {t('Thời gian khởi tạo', 'Setup time')}
+                      </span>
                       <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                        &lt; 1 giây
+                        {t('< 1 giây', '< 1 sec')}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">Chu kỳ quét mã OTP</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {t('Chu kỳ quét mã OTP', 'OTP refresh cycle')}
+                      </span>
                       <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                        Mỗi 8 giây
+                        {t('Mỗi 8 giây', 'Every 8s')}
                       </span>
                     </div>
                   </div>
@@ -930,7 +1041,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     onClick={() => onLaunchBrowser('tempmail')}
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline"
                   >
-                    <span>Mở Email Ẩn Danh ngay</span>
+                    <span>{t('Mở Email Ẩn Danh ngay', 'Open Temp Mail now')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -949,10 +1060,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     <EyeOff className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                   </div>
                   <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
-                    Chia sẻ màn hình tự tin với Demo Mode
+                    {t(
+                      'Chia sẻ màn hình tự tin với Demo Mode',
+                      'Share your screen confidently with Demo Mode'
+                    )}
                   </h3>
                   <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Nhấn <span className="font-mono font-semibold text-slate-900 dark:text-white">Alt+M</span> trước khi thuyết trình hoặc quay video hướng dẫn. iMix lập tức ẩn thanh dấu trang, che tên tab riêng tư và cho phép bạn kéo chuột làm mờ bất kỳ vùng số liệu nào.
+                    {t(
+                      'Nhấn Alt+M trước khi thuyết trình hoặc quay video hướng dẫn. iMix lập tức ẩn thanh dấu trang, che tên tab riêng tư và cho phép bạn kéo chuột làm mờ bất kỳ vùng số liệu nào.',
+                      'Hit Alt+M before presenting or recording a walkthrough. iMix hides your bookmark bar, masks private tab titles, and lets you draw blur shields over any sensitive numbers.'
+                    )}
                   </p>
                 </div>
 
@@ -962,7 +1079,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     onClick={() => onLaunchBrowser('demo')}
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-sky-400 hover:underline"
                   >
-                    <span>Bật thử Demo Mode</span>
+                    <span>{t('Bật thử Demo Mode', 'Try Demo Mode')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
@@ -981,10 +1098,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     <PlayCircle className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                   </div>
                   <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight text-balance">
-                    Ngủ đông tab nền, hẹn giờ Tab Snooze & Ghi chú Video
+                    {t(
+                      'Ngủ đông tab nền, hẹn giờ Tab Snooze & Ghi chú Video',
+                      'Tab Sleeping, Tab Snooze & Video Timestamp Notes'
+                    )}
                   </h3>
                   <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                    Mở hàng chục tab làm việc mà máy tính vẫn nhẹ nhàng nhờ cơ chế tự động giải phóng RAM. Hẹn giờ đóng gọn các bài đọc dài để tự bật lại vào sáng mai, lưu ghi chú kèm đúng phút giây trên YouTube và học từ vựng bằng Flashcards tích hợp sẵn.
+                    {t(
+                      'Mở hàng chục tab làm việc mà máy tính vẫn nhẹ nhàng nhờ cơ chế tự động giải phóng RAM. Hẹn giờ đóng gọn các bài đọc dài để tự bật lại vào sáng mai, lưu ghi chú kèm đúng phút giây trên YouTube và học từ vựng bằng Flashcards tích hợp sẵn.',
+                      'Keep dozens of tabs open without slowing down your laptop thanks to automatic RAM release. Snooze long reads until tomorrow morning, capture timestamped YouTube notes, and review English Flashcards built right in.'
+                    )}
                   </p>
                 </div>
 
@@ -992,10 +1115,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   <div>
                     <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                       <Zap className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
-                      <span>Ngủ đông tab</span>
+                      <span>{t('Ngủ đông tab', 'Tab Sleep')}</span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                      Giải phóng bộ nhớ cho các tab không tương tác
+                      {t(
+                        'Giải phóng bộ nhớ cho các tab không tương tác',
+                        'Reclaim memory from idle background tabs'
+                      )}
                     </p>
                   </div>
 
@@ -1005,17 +1131,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                       <span>Tab Snooze</span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                      Hẹn giờ tự mở lại trang đúng thời điểm cần xử lý
+                      {t(
+                        'Hẹn giờ tự mở lại trang đúng thời điểm cần xử lý',
+                        'Schedule tabs to reopen right when you need them'
+                      )}
                     </p>
                   </div>
 
                   <div>
                     <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                       <PlayCircle className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
-                      <span>Ghi chú Alt+N</span>
+                      <span>{t('Ghi chú Alt+N', 'Notes Alt+N')}</span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                      Lưu mốc thời gian video và xuất Markdown gọn gàng
+                      {t(
+                        'Lưu mốc thời gian video và xuất Markdown gọn gàng',
+                        'Capture video timestamps and export clean Markdown'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1031,7 +1163,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               {!imgFailed.vault ? (
                 <img
                   src={VAULT_IMG}
-                  alt="Kiến trúc bảo mật và mã hóa nhiều lớp trên iMix Browser"
+                  alt={t(
+                    'Kiến trúc bảo mật và mã hóa nhiều lớp trên iMix Browser',
+                    'Multi-layer security and encryption architecture in iMix Browser'
+                  )}
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed((prev) => ({ ...prev, vault: true }))}
                   className="w-full h-full object-cover"
@@ -1046,40 +1181,66 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             <div className="lg:col-span-7 p-8 sm:p-11 lg:p-14 flex flex-col justify-center space-y-6 text-white">
               <div className="flex items-center gap-2 text-sm font-semibold text-sky-400">
                 <ShieldCheck className="w-4 h-4" />
-                <span>Kiến trúc riêng tư mặc định</span>
+                <span>{t('Kiến trúc riêng tư mặc định', 'Privacy by default')}</span>
               </div>
 
               <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] leading-tight text-balance">
-                Duyệt web sạch bóng quảng cáo, kiểm soát trọn vẹn từng dấu vết.
+                {t(
+                  'Duyệt web sạch bóng quảng cáo, kiểm soát trọn vẹn từng dấu vết.',
+                  'Browse ad-free with complete control over every footprint.'
+                )}
               </h2>
 
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                iMix lọc trình theo dõi và quảng cáo ngay ở tầng kết nối trước khi trang web kịp tải xuống, giúp báo điện tử và video phát mượt hơn đồng thời bảo vệ dữ liệu cá nhân của bạn.
+                {t(
+                  'iMix lọc trình theo dõi và quảng cáo ngay ở tầng kết nối trước khi trang web kịp tải xuống, giúp báo điện tử và video phát mượt hơn đồng thời bảo vệ dữ liệu cá nhân của bạn.',
+                  'iMix blocks trackers and intrusive ads at the network layer before pages even render—making articles and videos load noticeably faster while protecting your privacy.'
+                )}
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-slate-800">
                 <div className="space-y-1.5">
-                  <p className="text-sm font-semibold text-white">Đốt cookie riêng từng trang</p>
+                  <p className="text-sm font-semibold text-white">
+                    {t('Đốt cookie riêng từng trang', 'Per-site cookie burn')}
+                  </p>
                   <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    Xóa sạch phiên đăng nhập chỉ trên 1 trang đang xem mà không ảnh hưởng các tab khác.
+                    {t(
+                      'Xóa sạch phiên đăng nhập chỉ trên 1 trang đang xem mà không ảnh hưởng các tab khác.',
+                      'Wipe session cookies for the active site alone without logging you out elsewhere.'
+                    )}
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  <p className="text-sm font-semibold text-white">Tự làm sạch đường link</p>
+                  <p className="text-sm font-semibold text-white">
+                    {t('Tự làm sạch đường link', 'Automatic tracking cleaner')}
+                  </p>
                   <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    Loại bỏ tự động tham số theo dõi utm và fbclid mỗi khi bạn sao chép địa chỉ web.
+                    {t(
+                      'Loại bỏ tự động tham số theo dõi utm và fbclid mỗi khi bạn sao chép địa chỉ web.',
+                      'Strip utm, fbclid, and referral parameters automatically whenever you copy a link.'
+                    )}
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  <p className="text-sm font-semibold text-white">Kho mật khẩu AES-256</p>
+                  <p className="text-sm font-semibold text-white">
+                    {t('Kho mật khẩu AES-256', 'AES-256 Password Vault')}
+                  </p>
                   <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    Mã hóa đầu cuối và chỉ mở khóa khi nhập đúng mã PIN riêng của bạn.
+                    {t(
+                      'Mã hóa đầu cuối và chỉ mở khóa khi nhập đúng mã PIN riêng của bạn.',
+                      'End-to-end encrypted storage unlocked exclusively with your personal PIN.'
+                    )}
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  <p className="text-sm font-semibold text-white">Khóa trình duyệt & Boss Key</p>
+                  <p className="text-sm font-semibold text-white">
+                    {t('Khóa trình duyệt & Boss Key', 'PIN Lock & Boss Key')}
+                  </p>
                   <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    Chuyển nhanh màn hình làm việc với phím tắt Alt+B khi rời khỏi bàn máy tính.
+                    {t(
+                      'Chuyển nhanh màn hình làm việc với phím tắt Alt+B khi rời khỏi bàn máy tính.',
+                      'Instantly switch to a clean decoy screen with Alt+B whenever you step away.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1091,14 +1252,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div className="space-y-2 max-w-2xl">
                 <p className="text-sm font-semibold text-blue-600 dark:text-sky-400">
-                  So sánh thực tế
+                  {t('So sánh thực tế', 'Side-by-side comparison')}
                 </p>
                 <h2 className="font-display font-bold text-2xl sm:text-3xl tracking-[-0.025em] text-slate-950 dark:text-white text-balance">
-                  Những gì iMix làm sẵn ngay từ lần mở đầu tiên
+                  {t(
+                    'Những gì iMix làm sẵn ngay từ lần mở đầu tiên',
+                    'What iMix includes out of the box from day one'
+                  )}
                 </h2>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                So sánh cấu hình mặc định không cài thêm tiện ích mở rộng
+                {t(
+                  'So sánh cấu hình mặc định không cài thêm tiện ích mở rộng',
+                  'Comparing default setups with zero third-party extensions installed'
+                )}
               </p>
             </div>
 
@@ -1106,15 +1273,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               <table className="w-full text-left border-collapse min-w-[640px]">
                 <thead>
                   <tr className="border-b border-slate-200/90 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    <th className="py-4 px-6">Tính năng cốt lõi</th>
+                    <th className="py-4 px-6">{t('Tính năng cốt lõi', 'Core capability')}</th>
                     <th className="py-4 px-6 text-slate-950 dark:text-white bg-blue-50/60 dark:bg-blue-950/25">
                       iMix Browser
                     </th>
-                    <th className="py-4 px-6">Trình duyệt mặc định</th>
+                    <th className="py-4 px-6">
+                      {t('Trình duyệt mặc định', 'Standard browsers')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-sm">
-                  {COMPARISON_ROWS.map((row) => (
+                  {comparisonRows.map((row) => (
                     <tr key={row.capability}>
                       <td className="py-4 px-6 font-medium text-slate-900 dark:text-slate-100">
                         {row.capability}
@@ -1152,13 +1321,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
               <div className="lg:col-span-5 flex flex-col justify-center space-y-4">
                 <p className="text-sm font-semibold text-blue-600 dark:text-sky-400 tabular-nums">
-                  Phát hành chính thức · v{release.version}
+                  {t(`Phát hành chính thức · v${release.version}`, `Official release · v${release.version}`)}
                 </p>
                 <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] text-slate-950 dark:text-white text-balance">
-                  Một tài khoản duy nhất, đồng bộ liền mạch trên mọi màn hình.
+                  {t(
+                    'Một tài khoản duy nhất, đồng bộ liền mạch trên mọi màn hình.',
+                    'One account, synced seamlessly across every screen.'
+                  )}
                 </h2>
                 <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Đăng nhập bằng tài khoản Google để mang theo dấu trang, lịch sử, ghi chú và kho mật khẩu từ máy tính văn phòng sang điện thoại di động.
+                  {t(
+                    'Đăng nhập bằng tài khoản Google để mang theo dấu trang, lịch sử, ghi chú và kho mật khẩu từ máy tính văn phòng sang điện thoại di động.',
+                    'Sign in with Google to carry your bookmarks, history, notes, and encrypted vault effortlessly between your office desktop and phone.'
+                  )}
                 </p>
               </div>
 
@@ -1167,7 +1342,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   {!imgFailed.ecosystem ? (
                     <img
                       src={ECOSYSTEM_IMG}
-                      alt="Hệ sinh thái iMix Browser đồng bộ giữa máy tính xách tay, máy tính bảng và điện thoại"
+                      alt={t(
+                        'Hệ sinh thái iMix Browser đồng bộ giữa máy tính xách tay, máy tính bảng và điện thoại',
+                        'iMix Browser ecosystem synced across laptop, tablet, and smartphone'
+                      )}
                       referrerPolicy="no-referrer"
                       onError={() => setImgFailed((prev) => ({ ...prev, ecosystem: true }))}
                       className="w-full h-full object-cover"
@@ -1196,10 +1374,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     Windows
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Windows 10 / 11 (64-bit) · Tự động cập nhật
+                    {t('Windows 10 / 11 (64-bit) · Tự động cập nhật', 'Windows 10 / 11 (64-bit) · Auto-updates')}
                   </p>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Cài đặt gọn trong vài giây với biểu tượng trên Desktop, Start Menu và thanh Taskbar.
+                    {t(
+                      'Cài đặt gọn trong vài giây với biểu tượng trên Desktop, Start Menu và thanh Taskbar.',
+                      'Installs cleanly in seconds with native Desktop, Start Menu, and Taskbar integration.'
+                    )}
                   </p>
                 </div>
 
@@ -1210,7 +1391,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Tải bản Windows (.exe)</span>
+                    <span>{t('Tải bản Windows (.exe)', 'Download Windows (.exe)')}</span>
                   </a>
                   <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 font-mono truncate">
                     {release.windowsArtifact}
@@ -1234,7 +1415,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     macOS 12+ · Apple Silicon & Intel
                   </p>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Kéo thả vào Applications chuẩn macOS, tối ưu tăng tốc phần cứng và tiết kiệm pin cho MacBook.
+                    {t(
+                      'Kéo thả vào Applications chuẩn macOS, tối ưu tăng tốc phần cứng và tiết kiệm pin cho MacBook.',
+                      'Drag-and-drop into Applications with hardware acceleration and MacBook battery efficiency.'
+                    )}
                   </p>
                 </div>
 
@@ -1245,7 +1429,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-950 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Tải Mac Apple Silicon</span>
+                    <span>{t('Tải Mac Apple Silicon', 'Download Apple Silicon')}</span>
                   </a>
                   <div className="text-center">
                     <a
@@ -1253,7 +1437,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                       download
                       className="text-xs font-medium text-blue-600 dark:text-sky-400 hover:underline"
                     >
-                      Hoặc tải bản Mac chip Intel (.dmg)
+                      {t('Hoặc tải bản Mac chip Intel (.dmg)', 'Or download for Intel Mac (.dmg)')}
                     </a>
                   </div>
                 </div>
@@ -1273,8 +1457,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                       Android & iOS
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Quét QR để mở nhanh trên điện thoại. Với iPhone/iPad: chọn Chia sẻ{' '}
-                      <Share className="inline w-3 h-3 text-blue-600 dark:text-sky-400 -mt-0.5" /> → Thêm vào Màn hình chính.
+                      {t('Quét QR để mở nhanh trên điện thoại. Với iPhone/iPad: chọn Chia sẻ', 'Scan QR to open on mobile. On iPhone/iPad: tap Share')}{' '}
+                      <Share className="inline w-3 h-3 text-blue-600 dark:text-sky-400 -mt-0.5" /> →{' '}
+                      {t('Thêm vào Màn hình chính.', 'Add to Home Screen.')}
                     </p>
                   </div>
 
@@ -1282,7 +1467,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     {qrDataUrl ? (
                       <img
                         src={qrDataUrl}
-                        alt="Mã QR mở nhanh iMix Browser trên điện thoại"
+                        alt={t('Mã QR mở nhanh iMix Browser trên điện thoại', 'QR code to open iMix Browser on mobile')}
                         className="w-20 h-20 rounded"
                       />
                     ) : (
@@ -1300,7 +1485,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-950 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Tải bản Android (.apk)</span>
+                    <span>{t('Tải bản Android (.apk)', 'Download Android (.apk)')}</span>
                   </a>
 
                   <div className="flex items-center justify-center gap-4 text-xs">
@@ -1311,7 +1496,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                         className="font-semibold text-blue-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
                       >
                         <Smartphone className="w-3.5 h-3.5" />
-                        <span>Cài 1 chạm</span>
+                        <span>{t('Cài 1 chạm', '1-Tap Install')}</span>
                       </button>
                     )}
                     <button
@@ -1324,7 +1509,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
-                      <span>{copiedLink ? 'Đã chép liên kết' : 'Chép link cài đặt'}</span>
+                      <span>
+                        {copiedLink
+                          ? t('Đã chép liên kết', 'Link copied')
+                          : t('Chép link cài đặt', 'Copy install link')}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -1332,14 +1521,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400">
-              <span>Bản phát hành chính thức có chữ ký kiểm tra bản dựng tự động</span>
+              <span>
+                {t(
+                  'Bản phát hành chính thức có chữ ký kiểm tra bản dựng tự động',
+                  'Official verified release builds with automated integrity checks'
+                )}
+              </span>
               <a
                 href={release.releaseUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium text-blue-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
               >
-                <span>Xem ghi chú phát hành v{release.version}</span>
+                <span>
+                  {t(`Xem ghi chú phát hành v${release.version}`, `View release notes v${release.version}`)}
+                </span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -1348,15 +1544,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
             <div className="pt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
               <div className="lg:col-span-4 space-y-2">
                 <p className="text-sm font-semibold text-blue-600 dark:text-sky-400">
-                  Câu hỏi thường gặp
+                  {t('Câu hỏi thường gặp', 'Frequently asked questions')}
                 </p>
                 <h3 className="font-display font-bold text-2xl text-slate-950 dark:text-white tracking-tight">
-                  Giải đáp nhanh trước khi bắt đầu
+                  {t('Giải đáp nhanh trước khi bắt đầu', 'Quick answers before you start')}
                 </h3>
               </div>
 
               <div className="lg:col-span-8 divide-y divide-slate-200/90 dark:divide-slate-800 border-t border-b border-slate-200/90 dark:border-slate-800">
-                {FAQ_ITEMS.map((item, idx) => {
+                {faqItems.map((item, idx) => {
                   const isOpen = openFaqIdx === idx;
                   return (
                     <div key={item.q}>
@@ -1400,10 +1596,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                 <ImixLogo className="w-12 h-12" />
               </div>
               <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] text-balance">
-                Bắt đầu trải nghiệm duyệt web gọn gàng và nhanh hơn ngay hôm nay.
+                {t(
+                  'Bắt đầu trải nghiệm duyệt web gọn gàng và nhanh hơn ngay hôm nay.',
+                  'Experience a cleaner, faster way to browse today.'
+                )}
               </h2>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Tải miễn phí bộ cài chính thức cho Windows và macOS, hoặc khởi chạy ngay bản Web không cần cài đặt.
+                {t(
+                  'Tải miễn phí bộ cài chính thức cho Windows và macOS, hoặc khởi chạy ngay bản Web không cần cài đặt.',
+                  'Download the official free installer for Windows and macOS, or jump straight into the Web edition with zero install.'
+                )}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
                 {currentPlatform.downloadUrl ? (
@@ -1431,7 +1633,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
                   onClick={() => onLaunchBrowser()}
                   className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm sm:text-base font-semibold transition-colors whitespace-nowrap shrink-0"
                 >
-                  <span>Mở iMix Web</span>
+                  <span>{t('Mở iMix Web', 'Open iMix Web')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -1458,35 +1660,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchBrowser }) => 
               onClick={() => scrollToSection('tinh-nang')}
               className="hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
             >
-              Tính năng
+              {t('Tính năng', 'Features')}
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('bao-mat')}
               className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
             >
-              Bảo mật
+              {t('Bảo mật', 'Security')}
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('so-sanh')}
               className="hover:text-violet-600 dark:hover:text-violet-400 transition-colors"
             >
-              So sánh
+              {t('So sánh', 'Compare')}
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('tai-xuong')}
               className="hover:text-violet-600 dark:hover:text-violet-400 transition-colors"
             >
-              Tải xuống
+              {t('Tải xuống', 'Download')}
             </button>
             <button
               type="button"
               onClick={() => onLaunchBrowser()}
               className="font-semibold bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 bg-clip-text text-transparent hover:brightness-110 transition-all"
             >
-              Mở iMix Web
+              {t('Mở iMix Web', 'Open iMix Web')}
             </button>
           </div>
         </div>

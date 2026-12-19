@@ -55,6 +55,7 @@ import {
   type SnoozedTabItem,
   type SnoozePresetId,
 } from '../lib/powerTools';
+import { useLanguage } from '../contexts/LanguageContext';
 
 export interface AutoRefreshConfig {
   intervalSec: number; // 0 = off
@@ -238,6 +239,7 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
   pomodoroRunning = false,
   onOpenBackup,
 }) => {
+  const { t } = useLanguage();
   const [burning, setBurning] = useState(false);
   const [copiedClean, setCopiedClean] = useState(false);
   const [burnMessage, setBurnMessage] = useState<string | null>(null);
@@ -729,8 +731,12 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
               <div className="min-w-0">
-                <h3 className="font-display text-xs font-semibold truncate">Công cụ duyệt nhanh</h3>
-                <p className="text-[10px] text-slate-500 truncate">{pageTitle || 'Tab hiện tại'}</p>
+                <h3 className="font-display text-xs font-semibold truncate">
+                  {t('Công cụ duyệt nhanh', 'Quick Page Tools')}
+                </h3>
+                <p className="text-[10px] text-slate-500 truncate">
+                  {pageTitle || t('Tab hiện tại', 'Current Tab')}
+                </p>
               </div>
             </div>
             <button
@@ -749,7 +755,10 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
               type="text"
               value={toolSearch}
               onChange={(e) => setToolSearch(e.target.value)}
-              placeholder="Tìm nhanh công cụ (dịch, QR, flashcards, chụp...)"
+              placeholder={t(
+                'Tìm nhanh công cụ (dịch, QR, flashcards, chụp...)',
+                'Search tools (translate, QR, flashcards, capture...)'
+              )}
               className="w-full h-8 pl-8 pr-7 rounded-xl text-xs bg-slate-100 dark:bg-slate-800/90 border border-transparent focus:border-sky-500/40 focus:outline-none placeholder:text-slate-400"
             />
             {toolSearch && (
@@ -769,11 +778,14 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
           {normalizedQuery ? (
             <div className="space-y-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1">
-                Kết quả tìm kiếm ({matchedTools.length})
+                {t(`Kết quả tìm kiếm (${matchedTools.length})`, `Search results (${matchedTools.length})`)}
               </p>
               {matchedTools.length === 0 ? (
                 <p className="py-8 text-center text-xs text-slate-400">
-                  Không tìm thấy công cụ nào khớp "{toolSearch}".
+                  {t(
+                    `Không tìm thấy công cụ nào khớp "${toolSearch}".`,
+                    `No tools found matching "${toolSearch}".`
+                  )}
                 </p>
               ) : (
                 <div className="space-y-1">
@@ -799,7 +811,11 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
                         <button
                           type="button"
                           onClick={() => togglePinTool(tool.id)}
-                          title={isPinned ? 'Bỏ ghim khỏi đầu menu' : 'Ghim lên đầu menu (tối đa 4)'}
+                          title={
+                            isPinned
+                              ? t('Bỏ ghim khỏi đầu menu', 'Unpin from top')
+                              : t('Ghim lên đầu menu (tối đa 4)', 'Pin to top (up to 4)')
+                          }
                           className={`p-1.5 rounded-lg transition-colors shrink-0 ${
                             isPinned
                               ? 'text-sky-600 dark:text-sky-400 bg-sky-500/10'
@@ -822,9 +838,11 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
                   <div className="flex items-center justify-between px-0.5">
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                       <Pin className="w-2.5 h-2.5 text-sky-500" />
-                      Yêu thích đã ghim ({pinnedTools.length}/4)
+                      {t(`Yêu thích đã ghim (${pinnedTools.length}/4)`, `Pinned Favorites (${pinnedTools.length}/4)`)}
                     </span>
-                    <span className="text-[10px] text-slate-400">Tìm kiếm để đổi ghim</span>
+                    <span className="text-[10px] text-slate-400">
+                      {t('Tìm kiếm để đổi ghim', 'Search to edit pins')}
+                    </span>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {pinnedTools.map((tool) => (
@@ -845,13 +863,13 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
                   </div>
                 </div>
               )}
-              {/* 0b. Clean 3-Category Segmented Switcher (Đọc & AI · Dọn & Bảo mật · Năng suất) */}
+              {/* 0b. Clean 3-Category Segmented Switcher */}
               <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-[11px] font-medium">
                 {(
                   [
-                    { id: 'reading', label: 'Đọc & AI' },
-                    { id: 'clean', label: 'Dọn & Bảo mật' },
-                    { id: 'work', label: 'Năng suất' },
+                    { id: 'reading', label: t('Đọc & AI', 'Read & AI') },
+                    { id: 'clean', label: t('Dọn & Bảo mật', 'Clean & Privacy') },
+                    { id: 'work', label: t('Năng suất', 'Productivity') },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -889,7 +907,7 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
                           }`}
                         >
                           <Radio className="w-3 h-3 text-emerald-500" />
-                          Trực tiếp
+                          {t('Trực tiếp', 'Live')}
                         </button>
                       )}
                       <button
@@ -904,7 +922,7 @@ export const PageToolsPopover: React.FC<PageToolsPopoverProps> = ({
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
-                        Web sạch
+                        {t('Web sạch', 'Clean Web')}
                       </button>
                       <button
                         type="button"

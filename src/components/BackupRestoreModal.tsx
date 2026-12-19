@@ -11,6 +11,7 @@ import {
   type ImixBrowserBackup,
   parseAndValidateBackup,
 } from '../lib/browserBackup';
+import { useLanguage } from '../contexts/LanguageContext';
 
 interface BackupRestoreModalProps {
   open: boolean;
@@ -33,6 +34,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   onExportBackup,
   onImportBackup,
 }) => {
+  const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [parsedBackup, setParsedBackup] = useState<ImixBrowserBackup | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
@@ -55,7 +57,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       }
       setParsedBackup(res.data);
     } catch {
-      setError('Không thể đọc tệp đã chọn.');
+      setError(t('Không thể đọc tệp đã chọn.', 'Could not read the selected file.'));
     } finally {
       e.target.value = '';
     }
@@ -70,7 +72,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       setParsedBackup(null);
       onClose();
     } catch {
-      setError('Không thể khôi phục dữ liệu lúc này. Vui lòng thử lại.');
+      setError(t('Không thể khôi phục dữ liệu lúc này. Vui lòng thử lại.', 'Could not restore data right now. Please try again.'));
     } finally {
       setImporting(false);
     }
@@ -95,16 +97,18 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               <FileArchive className="w-4 h-4" />
             </span>
             <div>
-              <h3 className="font-display text-sm font-semibold">Sao lưu & Khôi phục cấu hình</h3>
+              <h3 className="font-display text-sm font-semibold">
+                {t('Sao lưu & Khôi phục cấu hình', 'Backup & Restore Profile')}
+              </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                1 tệp .imix-backup.json cho toàn bộ dữ liệu cá nhân
+                {t('1 tệp .imix-backup.json cho toàn bộ dữ liệu cá nhân', '1 .imix-backup.json file for all personal browser data')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng"
+            aria-label={t('Đóng', 'Close')}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="w-4 h-4" />
@@ -115,10 +119,14 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
           {/* Export Card */}
           <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 p-4 space-y-3 bg-slate-50/70 dark:bg-slate-950/50">
             <div className="space-y-1">
-              <p className="font-semibold text-slate-900 dark:text-white">Xuất bản sao lưu hiện tại</p>
+              <p className="font-semibold text-slate-900 dark:text-white">
+                {t('Xuất bản sao lưu hiện tại', 'Export Current Backup')}
+              </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                {counts.bookmarks} dấu trang · {counts.flashcards} flashcards · {counts.notes} ghi chú ·{' '}
-                {counts.autofillProfiles} hồ sơ điền nhanh · {counts.zapperRules} quy tắc Zapper
+                {t(
+                  `${counts.bookmarks} dấu trang · ${counts.flashcards} flashcards · ${counts.notes} ghi chú · ${counts.autofillProfiles} hồ sơ điền nhanh · ${counts.zapperRules} quy tắc Zapper`,
+                  `${counts.bookmarks} bookmarks · ${counts.flashcards} flashcards · ${counts.notes} notes · ${counts.autofillProfiles} autofill profiles · ${counts.zapperRules} Zapper rules`
+                )}
               </p>
             </div>
             <button
@@ -127,16 +135,18 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               className="w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
-              Tải tệp .imix-backup.json
+              {t('Tải tệp .imix-backup.json', 'Download .imix-backup.json')}
             </button>
           </div>
 
           {/* Import Card */}
           <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 p-4 space-y-3">
             <div className="space-y-1">
-              <p className="font-semibold text-slate-900 dark:text-white">Khôi phục từ tệp sao lưu</p>
+              <p className="font-semibold text-slate-900 dark:text-white">
+                {t('Khôi phục từ tệp sao lưu', 'Restore from Backup File')}
+              </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Kiểm tra an toàn định dạng & đường dẫn trước khi áp dụng
+                {t('Kiểm tra an toàn định dạng & đường dẫn trước khi áp dụng', 'Validates schema & URL safety before applying')}
               </p>
             </div>
 
@@ -154,7 +164,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               className="w-full py-2 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-sky-500 hover:bg-sky-50/40 dark:hover:bg-sky-950/30 font-medium inline-flex items-center justify-center gap-2 transition-colors"
             >
               <Upload className="w-3.5 h-3.5 text-sky-500" />
-              Chọn tệp .imix-backup.json
+              {t('Chọn tệp .imix-backup.json', 'Choose .imix-backup.json file')}
             </button>
 
             {error && (
@@ -168,12 +178,13 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 space-y-2.5">
                 <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-semibold">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Tệp hợp lệ — sẵn sàng khôi phục</span>
+                  <span>{t('Tệp hợp lệ — sẵn sàng khôi phục', 'Valid backup — ready to restore')}</span>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
-                  {parsedBackup.bookmarks.length} dấu trang · {parsedBackup.flashcards.length} flashcards ·{' '}
-                  {parsedBackup.notes.length} ghi chú · {parsedBackup.autofillProfiles.length} hồ sơ ·{' '}
-                  {previewZapperCount} quy tắc Zapper · {parsedBackup.quickTasks.length} việc cần làm
+                  {t(
+                    `${parsedBackup.bookmarks.length} dấu trang · ${parsedBackup.flashcards.length} flashcards · ${parsedBackup.notes.length} ghi chú · ${parsedBackup.autofillProfiles.length} hồ sơ · ${previewZapperCount} quy tắc Zapper · ${parsedBackup.quickTasks.length} việc cần làm`,
+                    `${parsedBackup.bookmarks.length} bookmarks · ${parsedBackup.flashcards.length} flashcards · ${parsedBackup.notes.length} notes · ${parsedBackup.autofillProfiles.length} profiles · ${previewZapperCount} Zapper rules · ${parsedBackup.quickTasks.length} tasks`
+                  )}
                 </p>
 
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
@@ -186,7 +197,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                         : 'border-slate-200 dark:border-slate-700 text-slate-500'
                     }`}
                   >
-                    Gộp thêm (Khuyên dùng)
+                    {t('Gộp thêm (Khuyên dùng)', 'Merge (Recommended)')}
                   </button>
                   <button
                     type="button"
@@ -197,7 +208,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                         : 'border-slate-200 dark:border-slate-700 text-slate-500'
                     }`}
                   >
-                    Ghi đè toàn bộ
+                    {t('Ghi đè toàn bộ', 'Replace All')}
                   </button>
                 </div>
 
@@ -207,7 +218,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   onClick={() => void handleApplyImport()}
                   className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50 transition-colors"
                 >
-                  {importing ? 'Đang khôi phục...' : 'Xác nhận khôi phục ngay'}
+                  {importing ? t('Đang khôi phục...', 'Restoring...') : t('Xác nhận khôi phục ngay', 'Confirm Restore')}
                 </button>
               </div>
             )}
