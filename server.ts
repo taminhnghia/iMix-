@@ -1080,6 +1080,49 @@ function processAndSanitizePage(
         applyZapperSelectors(d.selectors || []);
       }
     });
+
+    // Smooth mobile chrome auto-hide scroll direction reporter (passive & throttled)
+    (function() {
+      var lastScrollY = window.scrollY || window.pageYOffset || 0;
+      var lastReportedDir = 'up';
+      var downAccum = 0;
+      var upAccum = 0;
+      var lastEmitTs = 0;
+      window.addEventListener('scroll', function() {
+        var now = Date.now();
+        if (now - lastEmitTs < 50) return;
+        lastEmitTs = now;
+        var y = Math.max(0, window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+        var dy = y - lastScrollY;
+        lastScrollY = y;
+        if (y <= 20) {
+          downAccum = 0;
+          upAccum = 0;
+          if (lastReportedDir !== 'up') {
+            lastReportedDir = 'up';
+            window.parent.postMessage({ type: 'IMIX_SCROLL_DIR', dir: 'up', y: y }, '*');
+          }
+          return;
+        }
+        if (dy > 0) {
+          downAccum += dy;
+          upAccum = 0;
+          if (y > 56 && downAccum >= 18 && lastReportedDir !== 'down') {
+            lastReportedDir = 'down';
+            downAccum = 0;
+            window.parent.postMessage({ type: 'IMIX_SCROLL_DIR', dir: 'down', y: y }, '*');
+          }
+        } else if (dy < 0) {
+          upAccum += -dy;
+          downAccum = 0;
+          if (upAccum >= 12 && lastReportedDir !== 'up') {
+            lastReportedDir = 'up';
+            upAccum = 0;
+            window.parent.postMessage({ type: 'IMIX_SCROLL_DIR', dir: 'up', y: y }, '*');
+          }
+        }
+      }, { passive: true });
+    })();
   })();
 </script>`;
 

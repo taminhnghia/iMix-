@@ -13,6 +13,7 @@ interface MobileBottomBarProps {
   onOpenToolsMenu: () => void;
   onPrevTab?: () => void;
   onNextTab?: () => void;
+  hidden?: boolean;
 }
 
 export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
@@ -27,6 +28,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
   onOpenToolsMenu,
   onPrevTab,
   onNextTab,
+  hidden = false,
 }) => {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -56,9 +58,14 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
   return (
     <nav
       aria-label="Điều hướng trình duyệt di động"
+      aria-hidden={hidden}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className={`md:hidden shrink-0 z-30 border-t backdrop-blur-xl px-2 pt-1.5 pb-safe touch-pan-y ${
+      className={`md:hidden shrink-0 z-30 backdrop-blur-xl px-2 touch-pan-y will-change-transform transition-[max-height,opacity,transform,padding,border-color] duration-250 ease-out ${
+        hidden
+          ? 'max-h-0 pt-0 pb-0 border-t-0 opacity-0 translate-y-full pointer-events-none overflow-hidden'
+          : 'max-h-24 pt-1.5 pb-safe border-t opacity-100 translate-y-0'
+      } ${
         isIncognito
           ? 'bg-[#171326]/95 border-violet-500/20 text-slate-100'
           : 'bg-white/92 dark:bg-slate-900/92 border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100'

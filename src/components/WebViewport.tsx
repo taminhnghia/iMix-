@@ -108,6 +108,7 @@ interface WebViewportProps {
   onPageDigest?: (tabId: string, digest: string) => void;
   syncScrollEnabled?: boolean;
   onScrollRatio?: (ratio: number) => void;
+  onScrollDirection?: (dir: 'up' | 'down', scrollTop?: number) => void;
   externalScrollRatio?: { ratio: number; seq: number } | null;
   effectiveAdBlockLevel?: BrowserSettings['adBlockLevel'];
   zapperActive?: boolean;
@@ -294,6 +295,7 @@ export const WebViewport = React.memo<WebViewportProps>(({
   onPageDigest,
   syncScrollEnabled = false,
   onScrollRatio,
+  onScrollDirection,
   externalScrollRatio,
   effectiveAdBlockLevel,
   zapperActive = false,
@@ -343,15 +345,65 @@ export const WebViewport = React.memo<WebViewportProps>(({
     }
   }, [syncScrollEnabled, externalScrollRatio]);
 
+  const lastScrollTopRef = useRef<number>(0);
+  const scrollDownAccumRef = useRef<number>(0);
+  const scrollUpAccumRef = useRef<number>(0);
+  const lastScrollDirRef = useRef<'up' | 'down'>('up');
+
+  const emitScrollDirection = useCallback(
+    (scrollTop: number) => {
+      if (!onScrollDirection) return;
+      const y = Math.max(0, scrollTop);
+      const dy = y - lastScrollTopRef.current;
+      lastScrollTopRef.current = y;
+      if (y <= 20) {
+        scrollDownAccumRef.current = 0;
+        scrollUpAccumRef.current = 0;
+        if (lastScrollDirRef.current !== 'up') {
+          lastScrollDirRef.current = 'up';
+          onScrollDirection('up', y);
+        }
+        return;
+      }
+      if (dy > 0) {
+        scrollDownAccumRef.current += dy;
+        scrollUpAccumRef.current = 0;
+        if (y > 56 && scrollDownAccumRef.current >= 18 && lastScrollDirRef.current !== 'down') {
+          lastScrollDirRef.current = 'down';
+          scrollDownAccumRef.current = 0;
+          onScrollDirection('down', y);
+        }
+      } else if (dy < 0) {
+        scrollUpAccumRef.current += -dy;
+        scrollDownAccumRef.current = 0;
+        if (scrollUpAccumRef.current >= 12 && lastScrollDirRef.current !== 'up') {
+          lastScrollDirRef.current = 'up';
+          scrollUpAccumRef.current = 0;
+          onScrollDirection('up', y);
+        }
+      }
+    },
+    [onScrollDirection]
+  );
+
+  // Reset scroll tracker when tab URL changes
+  useEffect(() => {
+    lastScrollTopRef.current = 0;
+    scrollDownAccumRef.current = 0;
+    scrollUpAccumRef.current = 0;
+    lastScrollDirRef.current = 'up';
+  }, [tab.id, tab.url]);
+
   const handleReaderScroll = useCallback(() => {
-    if (!syncScrollEnabled || !onScrollRatio) return;
-    if (Date.now() < suppressScrollUntilRef.current) return;
     const el = readerContainerRef.current;
     if (!el) return;
+    emitScrollDirection(el.scrollTop);
+    if (!syncScrollEnabled || !onScrollRatio) return;
+    if (Date.now() < suppressScrollUntilRef.current) return;
     const maxScroll = el.scrollHeight - el.clientHeight;
     if (maxScroll <= 4) return;
     onScrollRatio(Math.min(1, Math.max(0, el.scrollTop / maxScroll)));
-  }, [syncScrollEnabled, onScrollRatio]);
+  }, [syncScrollEnabled, onScrollRatio, emitScrollDirection]);
 
   const isSpeakingRef = useRef(false);
 
@@ -471,6 +523,11 @@ export const WebViewport = React.memo<WebViewportProps>(({
       } else if (data.type === 'KAIRO_ZAPPED') {
         if (typeof data.selector === 'string' && data.selector.trim()) {
           onZappedSelector?.(data.selector.trim());
+        }
+      } else if (data.type === 'IMIX_SCROLL_DIR') {
+        if (data.dir === 'up' || data.dir === 'down') {
+          lastScrollDirRef.current = data.dir;
+          onScrollDirection?.(data.dir, typeof data.y === 'number' ? data.y : undefined);
         }
       }
     };
@@ -673,6 +730,7 @@ export const WebViewport = React.memo<WebViewportProps>(({
         onPageDigest={onPageDigest}
         syncScrollEnabled={syncScrollEnabled}
         onScrollRatio={onScrollRatio}
+        onScrollDirection={onScrollDirection}
         externalScrollRatio={externalScrollRatio}
         onMouseGesture={onMouseGesture}
       />
@@ -742,7 +800,10 @@ export const WebViewport = React.memo<WebViewportProps>(({
     tab.searchResults
   ) {
     return (
-      <div className="h-full w-full overflow-y-auto bg-white dark:bg-[#0B1120] text-slate-900 dark:text-slate-100">
+      <div
+        onScroll={(e) => emitScrollDirection(e.currentTarget.scrollTop)}
+        className="h-full w-full overflow-y-auto bg-white dark:bg-[#0B1120] text-slate-900 dark:text-slate-100"
+      >
         <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="space-y-1">

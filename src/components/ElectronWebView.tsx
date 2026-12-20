@@ -35,6 +35,7 @@ interface ElectronWebViewProps {
   onPageDigest?: (tabId: string, digest: string) => void;
   syncScrollEnabled?: boolean;
   onScrollRatio?: (ratio: number) => void;
+  onScrollDirection?: (dir: 'up' | 'down', scrollTop?: number) => void;
   externalScrollRatio?: { ratio: number; seq: number } | null;
   onMouseGesture?: (code: string) => void;
 }
@@ -365,6 +366,7 @@ export const ElectronWebView = React.memo<ElectronWebViewProps>(({
   onPageDigest,
   syncScrollEnabled = false,
   onScrollRatio,
+  onScrollDirection,
   externalScrollRatio,
   onMouseGesture,
 }) => {
@@ -380,6 +382,7 @@ export const ElectronWebView = React.memo<ElectronWebViewProps>(({
   const onFormDraftRef = useRef(onFormDraft);
   const onPageDigestRef = useRef(onPageDigest);
   const onScrollRatioRef = useRef(onScrollRatio);
+  const onScrollDirectionRef = useRef(onScrollDirection);
   const onMouseGestureRef = useRef(onMouseGesture);
   const syncScrollEnabledRef = useRef(syncScrollEnabled);
   const zoomPercentRef = useRef(zoomPercent);
@@ -400,6 +403,7 @@ export const ElectronWebView = React.memo<ElectronWebViewProps>(({
   onFormDraftRef.current = onFormDraft;
   onPageDigestRef.current = onPageDigest;
   onScrollRatioRef.current = onScrollRatio;
+  onScrollDirectionRef.current = onScrollDirection;
   onMouseGestureRef.current = onMouseGesture;
   syncScrollEnabledRef.current = syncScrollEnabled;
   zoomPercentRef.current = zoomPercent;
@@ -483,13 +487,30 @@ export const ElectronWebView = React.memo<ElectronWebViewProps>(({
             if (!window.__imixScrollSyncBound) {
               window.__imixScrollSyncBound = true;
               var lastEmit = 0;
+              var lastY = window.scrollY || window.pageYOffset || 0;
+              var lastDir = 'up';
+              var downAcc = 0;
+              var upAcc = 0;
               window.addEventListener('scroll', function() {
                 var now = Date.now();
-                if (now < (window.__imixSuppressScrollUntil || 0) || now - lastEmit < 40) return;
+                if (now < (window.__imixSuppressScrollUntil || 0) || now - lastEmit < 45) return;
                 lastEmit = now;
+                var y = Math.max(0, window.scrollY || window.pageYOffset || 0);
+                var dy = y - lastY;
+                lastY = y;
+                if (y <= 20) {
+                  downAcc = 0; upAcc = 0;
+                  if (lastDir !== 'up') { lastDir = 'up'; console.log('__IMIX_SCROLL_DIR__:up:' + y); }
+                } else if (dy > 0) {
+                  downAcc += dy; upAcc = 0;
+                  if (y > 56 && downAcc >= 18 && lastDir !== 'down') { lastDir = 'down'; downAcc = 0; console.log('__IMIX_SCROLL_DIR__:down:' + y); }
+                } else if (dy < 0) {
+                  upAcc += -dy; downAcc = 0;
+                  if (upAcc >= 12 && lastDir !== 'up') { lastDir = 'up'; upAcc = 0; console.log('__IMIX_SCROLL_DIR__:up:' + y); }
+                }
                 var maxY = Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight);
                 if (maxY <= 8) return;
-                var ratio = Math.min(1, Math.max(0, (window.scrollY || window.pageYOffset || 0) / maxY));
+                var ratio = Math.min(1, Math.max(0, y / maxY));
                 console.log('__IMIX_SCROLL_RATIO__:' + ratio.toFixed(4));
               }, { passive: true });
             }
@@ -750,6 +771,13 @@ export const ElectronWebView = React.memo<ElectronWebViewProps>(({
       } else if (msg.startsWith('__KAIRO_PAGE_DIGEST__:')) {
         const digest = msg.slice('__KAIRO_PAGE_DIGEST__:'.length).trim();
         if (digest) onPageDigestRef.current?.(tabId, digest);
+      } else if (msg.startsWith('__IMIX_SCROLL_DIR__:')) {
+        const parts = msg.slice('__IMIX_SCROLL_DIR__:'.length).split(':');
+        const dir = parts[0];
+        const y = Number(parts[1]);
+        if (dir === 'up' || dir === 'down') {
+          onScrollDirectionRef.current?.(dir, Number.isFinite(y) ? y : undefined);
+        }
       } else if (msg.startsWith('__IMIX_SCROLL_RATIO__:')) {
         if (!syncScrollEnabledRef.current) return;
         const ratio = Number(msg.slice('__IMIX_SCROLL_RATIO__:'.length));

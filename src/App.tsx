@@ -4967,6 +4967,60 @@ export default function App() {
   const isMacDesktop = desktopBridge?.platform === 'darwin';
   const activeDownloadCount = downloads.filter((d) => d.state === 'progressing').length;
 
+  const [chromeBarsHidden, setChromeBarsHidden] = useState(false);
+  const chromeBarsHiddenRef = useRef(false);
+  const lastChromeToggleRef = useRef(0);
+  const lockChromeBarsVisible =
+    isNewTabActive ||
+    omniboxFocused ||
+    mobileTabSwitcherOpen ||
+    menuOpen ||
+    pageToolsOpen ||
+    findOpen ||
+    profileHubOpen ||
+    Boolean(sidePanel);
+  const lockChromeBarsVisibleRef = useRef(lockChromeBarsVisible);
+  lockChromeBarsVisibleRef.current = lockChromeBarsVisible;
+
+  useEffect(() => {
+    chromeBarsHiddenRef.current = chromeBarsHidden;
+  }, [chromeBarsHidden]);
+
+  // Always reveal top address bar & bottom bar when switching tabs, navigating, or opening overlays
+  useEffect(() => {
+    if (chromeBarsHiddenRef.current) {
+      chromeBarsHiddenRef.current = false;
+      setChromeBarsHidden(false);
+    }
+  }, [activeTab.id, activeTab.url, lockChromeBarsVisible]);
+
+  const handleViewportScrollDirection = useCallback((dir: 'up' | 'down', scrollTop?: number) => {
+    if (dir === 'up' || (typeof scrollTop === 'number' && scrollTop <= 20)) {
+      if (chromeBarsHiddenRef.current) {
+        const now = Date.now();
+        if (typeof scrollTop === 'number' && scrollTop <= 20) {
+          lastChromeToggleRef.current = now;
+          chromeBarsHiddenRef.current = false;
+          setChromeBarsHidden(false);
+          return;
+        }
+        if (now - lastChromeToggleRef.current < 220) return;
+        lastChromeToggleRef.current = now;
+        chromeBarsHiddenRef.current = false;
+        setChromeBarsHidden(false);
+      }
+      return;
+    }
+    if (lockChromeBarsVisibleRef.current) return;
+    if (!chromeBarsHiddenRef.current) {
+      const now = Date.now();
+      if (now - lastChromeToggleRef.current < 260) return;
+      lastChromeToggleRef.current = now;
+      chromeBarsHiddenRef.current = true;
+      setChromeBarsHidden(true);
+    }
+  }, []);
+
   useEffect(() => {
     const strip = tabStripRef.current;
     if (!strip) return;
@@ -5338,9 +5392,19 @@ export default function App() {
       {!focusMode && (
         <div
           className={`relative px-2.5 ${
-            settings.density === 'compact' ? 'py-0.5' : 'py-1 md:py-1.5'
-          } border-b items-center gap-2 ${
-            isNewTabActive ? 'hidden md:flex' : 'flex pt-safe'
+            settings.density === 'compact'
+              ? chromeBarsHidden
+                ? 'py-0 md:py-0.5'
+                : 'py-0.5'
+              : chromeBarsHidden
+              ? 'py-0 md:py-1.5'
+              : 'py-1 md:py-1.5'
+          } border-b items-center gap-2 max-md:will-change-transform max-md:transition-[max-height,opacity,transform,padding,border-color] max-md:duration-250 max-md:ease-out ${
+            isNewTabActive
+              ? 'hidden md:flex'
+              : chromeBarsHidden
+              ? 'flex max-md:max-h-0 max-md:border-b-0 max-md:opacity-0 max-md:-translate-y-full max-md:overflow-hidden max-md:pointer-events-none'
+              : 'flex pt-safe max-md:max-h-24 max-md:opacity-100 max-md:translate-y-0'
           } ${toolbarClass}`}
         >
           {/* Navigation Controls (Desktop full controls; Mobile uses compact Home/Reload here + Back/Forward in Bottom Bar) */}
@@ -6485,6 +6549,7 @@ export default function App() {
                       onPageDigest={handlePageDigest}
                       syncScrollEnabled={Boolean(splitTab && syncScrollSplit && isCurrent)}
                       onScrollRatio={(ratio) => handleSplitScrollEmit('left', ratio)}
+                      onScrollDirection={isCurrent ? handleViewportScrollDirection : undefined}
                       externalScrollRatio={
                         splitScrollEvent && splitScrollEvent.source === 'right'
                           ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
@@ -6801,6 +6866,7 @@ export default function App() {
           onOpenToolsMenu={() => setPageToolsOpen((v) => !v)}
           onPrevTab={() => handleCycleMobileTab(-1)}
           onNextTab={() => handleCycleMobileTab(1)}
+          hidden={chromeBarsHidden && !lockChromeBarsVisible}
         />
       )}
 
