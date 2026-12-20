@@ -240,7 +240,7 @@ function renderHighlightedText(
   });
 }
 
-export const WebViewport: React.FC<WebViewportProps> = ({
+export const WebViewport = React.memo<WebViewportProps>(({
   tab,
   isPrimary,
   zoomPercent,
@@ -353,13 +353,20 @@ export const WebViewport: React.FC<WebViewportProps> = ({
     onScrollRatio(Math.min(1, Math.max(0, el.scrollTop / maxScroll)));
   }, [syncScrollEnabled, onScrollRatio]);
 
-  // Stop speech when tab/page changes or component unmounts
+  const isSpeakingRef = useRef(false);
+
+  // Stop speech when tab/page changes or component unmounts (only if this tab started speech)
   const stopSpeaking = useCallback(() => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    if (isSpeakingRef.current && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    isSpeakingRef.current = false;
     setIsSpeaking(false);
   }, []);
+
+  useEffect(() => {
+    isSpeakingRef.current = isSpeaking;
+  }, [isSpeaking]);
 
   useEffect(() => {
     stopSpeaking();
@@ -1554,4 +1561,5 @@ export const WebViewport: React.FC<WebViewportProps> = ({
       </article>
     </div>
   );
-};
+});
+

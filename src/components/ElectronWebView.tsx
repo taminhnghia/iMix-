@@ -344,7 +344,7 @@ const YT_AD_SKIP_SCRIPT = `
 })();
 `;
 
-export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
+export const ElectronWebView = React.memo<ElectronWebViewProps>(({
   tabId,
   url,
   workspaceId,
@@ -371,6 +371,7 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
   const webviewRef = useRef<ElectronWebViewElement | null>(null);
   const darkCssKeyRef = useRef<string | null>(null);
   const adCssKeyRef = useRef<string | null>(null);
+  const adCssUrlRef = useRef<string | null>(null);
   const initialUrlRef = useRef<string>(url);
   const lastLoadedUrlRef = useRef<string>(url);
   const onSyncMetaRef = useRef(onSyncMeta);
@@ -443,11 +444,15 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
         const currentUrl = wv.getURL() || '';
         // Skip cosmetic script on Google Auth sign-in screens
         if (/accounts\.google\.com|myaccount\.google\.com/i.test(currentUrl)) return;
-        wv.insertCSS(AD_COSMETIC_CSS)
-          .then((key) => {
-            adCssKeyRef.current = key;
-          })
-          .catch(() => {});
+        // Inject cosmetic CSS once per loaded URL to prevent stylesheet accumulation
+        if (adCssUrlRef.current !== currentUrl) {
+          adCssUrlRef.current = currentUrl;
+          wv.insertCSS(AD_COSMETIC_CSS)
+            .then((key) => {
+              adCssKeyRef.current = key;
+            })
+            .catch(() => {});
+        }
         wv.executeJavaScript(AD_COLLAPSE_SCRIPT, false).catch(() => {});
         if (/(^|\.)youtube\.com/i.test(currentUrl)) {
           wv.executeJavaScript(YT_AD_SKIP_SCRIPT, false).catch(() => {});
@@ -677,6 +682,9 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
     const handleNavigate = (event: Event) => {
       const navUrl = (event as Event & { url?: string }).url;
       if (navUrl && /^https?:\/\//i.test(navUrl)) {
+        if (lastLoadedUrlRef.current !== navUrl) {
+          adCssUrlRef.current = null;
+        }
         lastLoadedUrlRef.current = navUrl;
         setLoadError(null);
         setGoogleSignInBlocked(
@@ -1221,4 +1229,5 @@ export const ElectronWebView: React.FC<ElectronWebViewProps> = ({
       })}
     </div>
   );
-};
+});
+

@@ -1223,8 +1223,9 @@ export default function App() {
           : settings.sleepAfterMinutes;
       const thresholdMs = baseMinutes * 60_000;
       const now = Date.now();
-      setTabs((prev) =>
-        prev.map((tab) => {
+      setTabs((prev) => {
+        let changed = false;
+        const next = prev.map((tab) => {
           if (
             tab.id === activeTab.id ||
             tab.id === splitTabId ||
@@ -1235,11 +1236,13 @@ export default function App() {
             return tab;
           }
           if (now - tab.lastActiveAt >= thresholdMs) {
+            changed = true;
             return { ...tab, isSleeping: true };
           }
           return tab;
-        })
-      );
+        });
+        return changed ? next : prev;
+      });
     }, 30_000);
     return () => window.clearInterval(interval);
   }, [activeTab.id, splitTabId, settings.batterySaver, settings.liteMode, settings.sleepAfterMinutes]);
@@ -1751,6 +1754,12 @@ export default function App() {
       const next = createInitialTab(workspaceId, isIncognito);
       setTabs((prev) => [...prev, next]);
       setActiveTabId(next.id);
+      requestAnimationFrame(() => {
+        const strip = tabStripRef.current;
+        if (strip) {
+          strip.scrollTo({ left: strip.scrollWidth, behavior: 'smooth' });
+        }
+      });
       if (initialUrl) {
         void navigateTab(next.id, initialUrl);
       } else {
@@ -1818,11 +1827,17 @@ export default function App() {
 
   const selectTab = useCallback((tabId: string) => {
     setActiveTabId(tabId);
-    setTabs((prev) =>
-      prev.map((t) =>
-        t.id === tabId ? { ...t, isSleeping: false, lastActiveAt: Date.now() } : t
-      )
-    );
+    const now = Date.now();
+    setTabs((prev) => {
+      const target = prev.find((t) => t.id === tabId);
+      // Avoid redundant array clones & full-app re-renders when tab is already awake and recently clicked
+      if (!target || (!target.isSleeping && now - target.lastActiveAt < 15_000)) {
+        return prev;
+      }
+      return prev.map((t) =>
+        t.id === tabId ? { ...t, isSleeping: false, lastActiveAt: now } : t
+      );
+    });
   }, []);
 
   const switchWorkspace = useCallback(
@@ -5230,19 +5245,20 @@ export default function App() {
               });
             })()}
 
-            </div>
-
-            {/* Minimal Pinned Tab Controls: Only New Tab (+) & Unified Tab Manager (▾) */}
-            <div className="flex items-center gap-0.5 pl-1 shrink-0 app-no-drag">
+              {/* New Tab (+) hugs right next to the last tab and stays sticky at right edge on overflow */}
               <button
                 type="button"
                 onClick={() => createNewTab(false)}
                 title="Mở tab mới (Ctrl+T / Alt+T)"
-                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors shrink-0"
+                aria-label="Mở tab mới"
+                className="sticky right-0 self-center mb-0.5 ml-0.5 p-1.5 rounded-lg text-slate-600 dark:text-slate-300 bg-slate-100/95 dark:bg-slate-950/95 hover:bg-slate-200/90 dark:hover:bg-slate-800 backdrop-blur-xs transition-colors shrink-0 app-no-drag z-20"
               >
                 <Plus className="w-4 h-4" />
               </button>
+            </div>
 
+            {/* Unified Tab Manager (▾) pinned cleanly at the right edge */}
+            <div className="flex items-center pl-1 shrink-0 app-no-drag">
               <button
                 type="button"
                 onClick={() => setTabSearchOpen((v) => !v)}
@@ -6364,204 +6380,129 @@ export default function App() {
             className="h-full min-w-0 relative"
             style={{ width: splitTab ? `${splitRatio}%` : '100%' }}
           >
-            {isElectronDesktop() ? (
-              (() => {
-                // Keep up to 8 most-recently-active live tabs mounted warm for 0ms instant tab switching & background audio!
-                const warmDesktopTabs = workspaceTabs
-                  .filter(
-                    (t) =>
-                      t.id === activeTab.id ||
-                      (!t.isSleeping &&
-                        t.id !== splitTab?.id &&
-                        t.renderMode === 'live' &&
-                        /^https?:\/\//i.test(t.url))
-                  )
-                  .sort((a, b) =>
-                    a.id === activeTab.id
-                      ? -1
-                      : b.id === activeTab.id
-                      ? 1
-                      : b.lastActiveAt - a.lastActiveAt
-                  )
-                  .slice(0, 8);
+            {(() => {
+              // Keep recently visited awake tabs mounted warm in BOTH Electron & Web/PWA modes
+              // CRITICAL: sort the kept subset by stable tab.id (NEVER by activeTab.id) so React never
+              // reorders live <webview>/<iframe> DOM nodes (which forces Chromium reloads & freezes!).
+              const desktopMode = isElectronDesktop();
+              const maxWarm = desktopMode ? 8 : 6;
+              const candidates = workspaceTabs.filter((t) => {
+                if (t.id === activeTab.id) return true;
+                if (t.isSleeping || t.id === splitTab?.id) return false;
+                if (desktopMode) {
+                  return t.renderMode === 'live' && /^https?:\/\//i.test(t.url);
+                }
+                return true;
+              });
+              const recentWarm = candidates
+                .filter((t) => t.id !== activeTab.id)
+                .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+                .slice(0, maxWarm - 1);
+              const warmTabs = [activeTab, ...recentWarm].sort((a, b) =>
+                a.id.localeCompare(b.id)
+              );
 
-                return warmDesktopTabs.map((tabItem) => {
-                  const isCurrent = tabItem.id === activeTab.id;
-                  return (
-                    <div
-                      key={tabItem.id}
-                      className={isCurrent ? 'h-full w-full' : 'hidden'}
-                    >
-                      <WebViewport
-                        tab={tabItem}
-                        isPrimary={isCurrent}
-                        zoomPercent={zoomPercent}
-                        darkWeb={darkWeb}
-                        findOpen={isCurrent && findOpen}
-                        onCloseFind={() => setFindOpen(false)}
-                        settings={settings}
-                        bookmarks={cloud.bookmarks}
-                        devices={cloud.devices}
-                        currentDeviceId={cloud.currentDeviceId}
-                        totalAdsBlocked={cloud.totalAdsBlocked}
-                        sleepingTabCount={sleepingTabCount}
-                        highlights={highlights}
-                        flashcards={flashcards}
-                        flashcardStreak={flashcardStreak}
-                        onRateFlashcard={handleRateFlashcard}
-                        onOpenFlashcards={() => setFlashcardsOpen(true)}
-                        onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
-                        onMouseGesture={handleWebViewGestureCode}
-                        onAddHighlight={addHighlight}
-                        onDeleteHighlight={deleteHighlight}
-                        onSaveSelectionToNote={saveSelectionToNote}
-                        onNavigate={(id, input, preferReader) =>
-                          void navigateTab(
-                            id,
-                            input,
-                            preferReader ? { preferredRenderMode: 'reader' } : undefined
-                          )
-                        }
-                        onPrefetch={prefetchUrl}
-                        onReload={reloadTab}
-                        onWakeTab={(id) => toggleTabSleep(id)}
-                        onToggleRenderMode={toggleRenderMode}
-                        onOpenPip={setPipVideo}
-                        onSaveReadLater={saveToReadLater}
-                        isSavedReadLater={Boolean(
-                          tabItem.pageContent &&
-                            readLater.some((r) => r.url === tabItem.pageContent!.finalUrl)
-                        )}
-                        onAddBookmark={(item) => void cloud.addBookmark(item)}
-                        onRemoveBookmark={(id) => void cloud.removeBookmark(id)}
-                        onOpenCustomize={() => setSidePanel('customize')}
-                        onOpenPasswords={() => setSidePanel('passwords')}
-                        onOpenNotes={() => setSidePanel('notes')}
-                        onOpenProfile={() => setProfileHubOpen(true)}
-                        onOpenMenu={() => setMenuOpen(true)}
-                        onOpenIncognito={() => createNewTab(true)}
-                        onOpenHistory={() => setSidePanel('history')}
-                        onOpenQrTools={() => setPageToolsOpen(true)}
-                        recentResumeItem={recentResumeItem}
-                        profileAvatarUrl={cloud.user?.photoURL || IMIX_AVATAR_URL}
-                        profileInitials={activeProfile.avatarText || getInitials(activeProfile.name)}
-                        onSyncDesktopTab={syncDesktopTabMeta}
-                        onLittlePreview={setLittlePreviewUrl}
-                        pomodoroFocusActive={
-                          pomodoroRunning && pomodoroPhase === 'focus' && pomodoroHideDistractions
-                        }
-                        onTextSelected={setSmartSelection}
-                        onOpenQr={(value, title) => setQuickQr({ value, title })}
-                        onPinToDropShelf={handlePinTextToDropShelf}
-                        onFormDraft={handleFormDraft}
-                        onPageDigest={handlePageDigest}
-                        syncScrollEnabled={Boolean(splitTab && syncScrollSplit && isCurrent)}
-                        onScrollRatio={(ratio) => handleSplitScrollEmit('left', ratio)}
-                        externalScrollRatio={
-                          splitScrollEvent && splitScrollEvent.source === 'right'
-                            ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
-                            : null
-                        }
-                        activePartition={resolveTabPartition(
-                          tabItem.sessionContainerId,
-                          activeProfile.partition,
-                          tabItem.workspaceId,
-                          tabItem.isIncognito
-                        )}
-                        effectiveAdBlockLevel={getEffectiveAdBlockLevel(tabItem.url)}
-                        renderSettingsView={renderSettingsView}
-                      />
-                    </div>
-                  );
-                });
-              })()
-            ) : (
-              <WebViewport
-                tab={activeTab}
-                isPrimary={true}
-                zoomPercent={zoomPercent}
-                darkWeb={darkWeb}
-                zapperActive={zapperActive}
-                zapperRules={activeZapperRules}
-                onZappedSelector={handleZappedSelector}
-                onUndoZapper={handleUndoZapper}
-                onClearZapper={handleClearZapper}
-                onExitZapper={() => setZapperActive(false)}
-                findOpen={findOpen}
-                onCloseFind={() => setFindOpen(false)}
-                settings={settings}
-                bookmarks={cloud.bookmarks}
-                devices={cloud.devices}
-                currentDeviceId={cloud.currentDeviceId}
-                totalAdsBlocked={cloud.totalAdsBlocked}
-                sleepingTabCount={sleepingTabCount}
-                highlights={highlights}
-                flashcards={flashcards}
-                flashcardStreak={flashcardStreak}
-                onRateFlashcard={handleRateFlashcard}
-                onOpenFlashcards={() => setFlashcardsOpen(true)}
-                onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
-                onMouseGesture={handleWebViewGestureCode}
-                onAddHighlight={addHighlight}
-                onDeleteHighlight={deleteHighlight}
-                onSaveSelectionToNote={saveSelectionToNote}
-                onNavigate={(id, input, preferReader) =>
-                  void navigateTab(
-                    id,
-                    input,
-                    preferReader ? { preferredRenderMode: 'reader' } : undefined
-                  )
-                }
-                onPrefetch={prefetchUrl}
-                onReload={reloadTab}
-                onWakeTab={(id) => toggleTabSleep(id)}
-                onToggleRenderMode={toggleRenderMode}
-                onOpenPip={setPipVideo}
-                onSaveReadLater={saveToReadLater}
-                isSavedReadLater={Boolean(
-                  activeTab.pageContent &&
-                    readLater.some((r) => r.url === activeTab.pageContent!.finalUrl)
-                )}
-                onAddBookmark={(item) => void cloud.addBookmark(item)}
-                onRemoveBookmark={(id) => void cloud.removeBookmark(id)}
-                onOpenCustomize={() => setSidePanel('customize')}
-                onOpenPasswords={() => setSidePanel('passwords')}
-                onOpenNotes={() => setSidePanel('notes')}
-                onOpenProfile={() => setProfileHubOpen(true)}
-                onOpenMenu={() => setMenuOpen(true)}
-                onOpenIncognito={() => createNewTab(true)}
-                onOpenHistory={() => setSidePanel('history')}
-                onOpenQrTools={() => setPageToolsOpen(true)}
-                recentResumeItem={recentResumeItem}
-                profileAvatarUrl={cloud.user?.photoURL || IMIX_AVATAR_URL}
-                profileInitials={activeProfile.avatarText || getInitials(activeProfile.name)}
-                onSyncDesktopTab={syncDesktopTabMeta}
-                onLittlePreview={setLittlePreviewUrl}
-                pomodoroFocusActive={
-                  pomodoroRunning && pomodoroPhase === 'focus' && pomodoroHideDistractions
-                }
-                onTextSelected={setSmartSelection}
-                onOpenQr={(value, title) => setQuickQr({ value, title })}
-                onPinToDropShelf={handlePinTextToDropShelf}
-                onFormDraft={handleFormDraft}
-                onPageDigest={handlePageDigest}
-                syncScrollEnabled={Boolean(splitTab && syncScrollSplit)}
-                onScrollRatio={(ratio) => handleSplitScrollEmit('left', ratio)}
-                externalScrollRatio={
-                  splitScrollEvent && splitScrollEvent.source === 'right'
-                    ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
-                    : null
-                }
-                activePartition={resolveTabPartition(
-                  activeTab.sessionContainerId,
-                  activeProfile.partition,
-                  activeTab.workspaceId,
-                  activeTab.isIncognito
-                )}
-                effectiveAdBlockLevel={getEffectiveAdBlockLevel(activeTab.url)}
-                renderSettingsView={renderSettingsView}
-              />
-            )}
+              return warmTabs.map((tabItem) => {
+                const isCurrent = tabItem.id === activeTab.id;
+                return (
+                  <div
+                    key={tabItem.id}
+                    aria-hidden={!isCurrent}
+                    className={
+                      isCurrent
+                        ? 'absolute inset-0 z-10 visible opacity-100'
+                        : 'absolute inset-0 z-0 invisible pointer-events-none opacity-0'
+                    }
+                  >
+                    <WebViewport
+                      tab={tabItem}
+                      isPrimary={isCurrent}
+                      zoomPercent={zoomPercent}
+                      darkWeb={darkWeb}
+                      zapperActive={!desktopMode && isCurrent ? zapperActive : false}
+                      zapperRules={!desktopMode ? activeZapperRules : undefined}
+                      onZappedSelector={!desktopMode ? handleZappedSelector : undefined}
+                      onUndoZapper={!desktopMode ? handleUndoZapper : undefined}
+                      onClearZapper={!desktopMode ? handleClearZapper : undefined}
+                      onExitZapper={!desktopMode ? () => setZapperActive(false) : undefined}
+                      findOpen={isCurrent && findOpen}
+                      onCloseFind={() => setFindOpen(false)}
+                      settings={settings}
+                      bookmarks={cloud.bookmarks}
+                      devices={cloud.devices}
+                      currentDeviceId={cloud.currentDeviceId}
+                      totalAdsBlocked={cloud.totalAdsBlocked}
+                      sleepingTabCount={sleepingTabCount}
+                      highlights={highlights}
+                      flashcards={flashcards}
+                      flashcardStreak={flashcardStreak}
+                      onRateFlashcard={handleRateFlashcard}
+                      onOpenFlashcards={() => setFlashcardsOpen(true)}
+                      onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
+                      onMouseGesture={handleWebViewGestureCode}
+                      onAddHighlight={addHighlight}
+                      onDeleteHighlight={deleteHighlight}
+                      onSaveSelectionToNote={saveSelectionToNote}
+                      onNavigate={(id, input, preferReader) =>
+                        void navigateTab(
+                          id,
+                          input,
+                          preferReader ? { preferredRenderMode: 'reader' } : undefined
+                        )
+                      }
+                      onPrefetch={prefetchUrl}
+                      onReload={reloadTab}
+                      onWakeTab={(id) => toggleTabSleep(id)}
+                      onToggleRenderMode={toggleRenderMode}
+                      onOpenPip={setPipVideo}
+                      onSaveReadLater={saveToReadLater}
+                      isSavedReadLater={Boolean(
+                        tabItem.pageContent &&
+                          readLater.some((r) => r.url === tabItem.pageContent!.finalUrl)
+                      )}
+                      onAddBookmark={(item) => void cloud.addBookmark(item)}
+                      onRemoveBookmark={(id) => void cloud.removeBookmark(id)}
+                      onOpenCustomize={() => setSidePanel('customize')}
+                      onOpenPasswords={() => setSidePanel('passwords')}
+                      onOpenNotes={() => setSidePanel('notes')}
+                      onOpenProfile={() => setProfileHubOpen(true)}
+                      onOpenMenu={() => setMenuOpen(true)}
+                      onOpenIncognito={() => createNewTab(true)}
+                      onOpenHistory={() => setSidePanel('history')}
+                      onOpenQrTools={() => setPageToolsOpen(true)}
+                      recentResumeItem={recentResumeItem}
+                      profileAvatarUrl={cloud.user?.photoURL || IMIX_AVATAR_URL}
+                      profileInitials={activeProfile.avatarText || getInitials(activeProfile.name)}
+                      onSyncDesktopTab={syncDesktopTabMeta}
+                      onLittlePreview={setLittlePreviewUrl}
+                      pomodoroFocusActive={
+                        pomodoroRunning && pomodoroPhase === 'focus' && pomodoroHideDistractions
+                      }
+                      onTextSelected={setSmartSelection}
+                      onOpenQr={(value, title) => setQuickQr({ value, title })}
+                      onPinToDropShelf={handlePinTextToDropShelf}
+                      onFormDraft={handleFormDraft}
+                      onPageDigest={handlePageDigest}
+                      syncScrollEnabled={Boolean(splitTab && syncScrollSplit && isCurrent)}
+                      onScrollRatio={(ratio) => handleSplitScrollEmit('left', ratio)}
+                      externalScrollRatio={
+                        splitScrollEvent && splitScrollEvent.source === 'right'
+                          ? { ratio: splitScrollEvent.ratio, seq: splitScrollEvent.seq }
+                          : null
+                      }
+                      activePartition={resolveTabPartition(
+                        tabItem.sessionContainerId,
+                        activeProfile.partition,
+                        tabItem.workspaceId,
+                        tabItem.isIncognito
+                      )}
+                      effectiveAdBlockLevel={getEffectiveAdBlockLevel(tabItem.url)}
+                      renderSettingsView={renderSettingsView}
+                    />
+                  </div>
+                );
+              });
+            })()}
 
             {/* Focus Shield Distraction Blocker Overlay */}
             {(() => {
