@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
-import * as cheerio from 'cheerio';
+import { loadMarkup } from './server/markupParser.ts';
 import { GoogleGenAI } from '@google/genai';
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -507,7 +507,7 @@ function processAndSanitizePage(
   liteMode = false
 ) {
   const parsedFinalUrl = new URL(finalUrl);
-  const $ = cheerio.load(html);
+  const $ = loadMarkup(html);
   const blockedMap = new Map<string, number>();
 
   const recordBlock = (category: BlockedDetail['category'], target: string) => {
@@ -2215,7 +2215,7 @@ async function fetchRssFeed(
     });
     if (!resp.ok) return [];
     const xml = await resp.text();
-    const $ = cheerio.load(xml, { xmlMode: true });
+    const $ = loadMarkup(xml, { xmlMode: true });
     const items: NewsstandItem[] = [];
     $('item')
       .slice(0, 6)
@@ -2227,8 +2227,7 @@ async function fetchRssFeed(
         const imgMatch = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
         const enclosure = $(el).find('enclosure').attr('url') || $(el).find('media\\:content').attr('url');
         const image = resolveSafeUrl(imgMatch?.[1] || enclosure, link);
-        const summary = cheerio
-          .load(`<div>${descRaw}</div>`)
+        const summary = loadMarkup(`<div>${descRaw}</div>`)
           .text()
           .replace(/\s+/g, ' ')
           .trim()
@@ -2412,7 +2411,7 @@ export function createApiApp() {
         return;
       }
       const xml = (await upstream.text()).slice(0, 600_000);
-      const $ = cheerio.load(xml, { xmlMode: true });
+      const $ = loadMarkup(xml, { xmlMode: true });
       const feedTitle =
         $('channel > title').first().text().trim() ||
         $('feed > title').first().text().trim() ||
@@ -2440,8 +2439,7 @@ export function createApiApp() {
         }
         if (!cleanTitle || !cleanLink || !/^https?:\/\//i.test(cleanLink) || seen.has(cleanLink)) return;
         seen.add(cleanLink);
-        const summaryText = cheerio
-          .load(rawDesc || '')
+        const summaryText = loadMarkup(rawDesc || '')
           .text()
           .replace(/\s+/g, ' ')
           .trim()
@@ -2619,7 +2617,7 @@ export function createApiApp() {
     const startedAt = Date.now();
     try {
       const fetched = await safeFetchHtml(rawUrl, false, false);
-      const $ = cheerio.load(fetched.html);
+      const $ = loadMarkup(fetched.html);
       const finalUrl = fetched.finalUrl;
       const pageTitle = ($('title').first().text() || '').replace(/\s+/g, ' ').trim() || finalUrl;
 
@@ -3398,7 +3396,7 @@ export function createApiApp() {
 
       if (ddgRes.status === 'fulfilled' && ddgRes.value.ok) {
         const html = await ddgRes.value.text();
-        const $ = cheerio.load(html);
+        const $ = loadMarkup(html);
         $('.result').each((_, el) => {
           if (results.length >= 12) return;
           const anchor = $(el).find('.result__a').first();
@@ -3430,7 +3428,7 @@ export function createApiApp() {
 
       if (gnewsRes.status === 'fulfilled' && gnewsRes.value.ok) {
         const xml = await gnewsRes.value.text();
-        const $xml = cheerio.load(xml, { xmlMode: true });
+        const $xml = loadMarkup(xml, { xmlMode: true });
         $xml('item').each((_, el) => {
           if (results.length >= 14) return;
           const rawTitle = $xml(el).find('title').first().text().trim();
@@ -3580,7 +3578,7 @@ export function createApiApp() {
       // 3. Generic webpage HTML5 <video>, <audio>, <source>, og:video, twitter:player:stream sniffer
       const fetched = await safeFetchHtml(urlStr, false, true);
       const html = fetched.html || '';
-      const $ = cheerio.load(html);
+      const $ = loadMarkup(html);
       const pageTitle =
         $('meta[property="og:title"]').attr('content') ||
         $('title').first().text().trim() ||
@@ -3680,7 +3678,7 @@ export function createApiApp() {
   const stripHtmlToText = (raw: string): string => {
     if (!raw) return '';
     try {
-      const $doc = cheerio.load(raw);
+      const $doc = loadMarkup(raw);
       $doc('script, style, noscript').remove();
       return $doc.text().replace(/\s+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
     } catch {
@@ -4020,7 +4018,7 @@ export function createApiApp() {
       if (htmlRes.ok) {
         const finalOrigin = htmlRes.url || safeTarget.origin;
         const rawHtml = (await htmlRes.text()).slice(0, 220_000);
-        const $ = cheerio.load(rawHtml);
+        const $ = loadMarkup(rawHtml);
 
         const scored: Array<{ href: string; score: number }> = [];
         $('link[rel]').each((_, el) => {
