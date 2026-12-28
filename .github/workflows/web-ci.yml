@@ -34,5 +34,7 @@ jobs:
         run: npm run build
       - name: Local API and PWA smoke (no external services)
         run: node --import tsx scripts/smoke-web.mts
+      - name: Mocked markup parser behavior and boundaries (no external services)
+        run: node --import tsx scripts/parser-regression.mts
       - name: Dependency security audit (high or critical)
         run: bun audit --audit-level=high
